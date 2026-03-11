@@ -1,0 +1,404 @@
+================================================================================
+STEP 5 — CLEANING EXECUTOR
+AI-Powered Business Data Analysis System
+================================================================================
+
+PURPOSE
+-------
+Take the cleaning_plan from Step 4 and actually apply every transformation
+to the data. No agents. No discussion. Pure deterministic Python logic.
+Every action in the plan is mapped to a specific pandas operation, executed
+in priority order, and logged precisely.
+
+This step must be repeatable, auditable, and never destructive to the
+original file.
+
+================================================================================
+INPUTS
+================================================================================
+
+df               (DataFrame)  →  original loaded dataframe from Step 1
+cleaning_plan    (dict)        →  received from Step 4
+context_document (dict)        →  from Step 3 (used to protect key columns)
+
+================================================================================
+ALGORITHM
+================================================================================
+
+--------------------------------------------------------------------------------
+BLOCK 1 — PRE-EXECUTION SAFETY SETUP
+--------------------------------------------------------------------------------
+
+1. Create a full copy of the dataframe:
+      df_clean = df.copy()
+   NEVER modify the original df.
+   ALL operations run exclusively on df_clean.
+
+2. Load protected columns from context_document:
+      protected_columns =
+          context_document["extracted_context"]["key_columns"]
+   These columns must NEVER be dropped —
+   even if the cleaning plan explicitly says to.
+
+3. Initialize execution_log = []
+   Records every action attempted, its result, and row/column impact.
+
+4. Load actions list from cleaning_plan["actions"]
+   (Already sorted by priority: CRITICAL → HIGH → MEDIUM → LOW)
+
+--------------------------------------------------------------------------------
+BLOCK 2 — PRE-EXECUTION SNAPSHOT
+--------------------------------------------------------------------------------
+
+5. Capture before_snapshot:
+      before_snapshot = {
+          "total_rows"     : len(df_clean),
+          "total_columns"  : len(df_clean.columns),
+          "null_counts"    : df_clean.isnull().sum().to_dict(),
+          "dtypes"         : df_clean.dtypes.astype(str).to_dict(),
+          "duplicate_rows" : df_clean.duplicated().sum()
+      }
+
+--------------------------------------------------------------------------------
+BLOCK 3 — EXECUTE EACH ACTION
+--------------------------------------------------------------------------------
+
+6. FOR each action in cleaning_plan["actions"]:
+
+      action_id   = action["action_id"]
+      column      = action["column"]
+      action_type = action["action_type"]
+      method      = action["method"]
+      priority    = action["priority"]
+
+   ── SAFETY CHECK ────────────────────────────────────────────────────────
+
+      IF action_type == "drop_column":
+          IF column in protected_columns:
+              append to execution_log:
+                {
+                  "action_id" : action_id,
+                  "status"    : "SKIPPED",
+                  "reason"    : "Column is protected (key column).
+                                 Cannot drop."
+                }
+              continue to next action
+
+      IF column != "dataset-wide" AND column != "all":
+          IF column not in df_clean.columns:
+              append to execution_log:
+                {
+                  "action_id" : action_id,
+                  "status"    : "SKIPPED",
+                  "reason"    : "Column not found in dataframe."
+                }
+              continue to next action
+
+   ── EXECUTE BY ACTION TYPE ──────────────────────────────────────────────
+      Wrap EVERY execution block in try/except.
+      On any exception → log the error,
+                          mark status "FAILED",
+                          continue to next action.
+
+   ── action_type == "fill_nulls" ─────────────────────────────────────────
+
+          rows_affected = df_clean[column].isnull().sum()
+
+          IF method == "median":
+              df_clean[column].fillna(
+                  df_clean[column].median(), inplace=True)
+
+          ELIF method == "mean":
+              df_clean[column].fillna(
+                  df_clean[column].mean(), inplace=True)
+
+          ELIF method == "mode":
+              df_clean[column].fillna(
+                  df_clean[column].mode()[0], inplace=True)
+
+          ELIF method == "forward_fill":
+              df_clean[column].fillna(method="ffill", inplace=True)
+
+          ELIF method == "backward_fill":
+              df_clean[column].fillna(method="bfill", inplace=True)
+
+          ELIF method starts with "constant:":
+              extract value after "constant: "
+              df_clean[column].fillna(extracted_value, inplace=True)
+
+          ELSE:
+              df_clean[column].fillna(method, inplace=True)
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              rows_affected: rows_affected }
+
+   ── action_type == "drop_nulls" ─────────────────────────────────────────
+
+          rows_before   = len(df_clean)
+          df_clean.dropna(subset=[column], inplace=True)
+          df_clean.reset_index(drop=True, inplace=True)
+          rows_removed  = rows_before - len(df_clean)
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              rows_removed: rows_removed }
+
+   ── action_type == "cap_outliers" ───────────────────────────────────────
+
+          IF method == "IQR":
+              Q1          = df_clean[column].quantile(0.25)
+              Q3          = df_clean[column].quantile(0.75)
+              IQR         = Q3 - Q1
+              lower_bound = Q1 - 1.5 * IQR
+              upper_bound = Q3 + 1.5 * IQR
+
+          ELIF method == "zscore":
+              mean        = df_clean[column].mean()
+              std         = df_clean[column].std()
+              lower_bound = mean - 3 * std
+              upper_bound = mean + 3 * std
+
+          rows_affected = df_clean[
+              (df_clean[column] < lower_bound) |
+              (df_clean[column] > upper_bound)
+          ].shape[0]
+
+          df_clean[column] = df_clean[column].clip(
+              lower_bound, upper_bound)
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              rows_affected: rows_affected,
+              lower_bound: lower_bound,
+              upper_bound: upper_bound }
+
+   ── action_type == "fix_dtype" ──────────────────────────────────────────
+
+          IF method == "to_numeric":
+              df_clean[column] = pandas.to_numeric(
+                  df_clean[column], errors="coerce")
+
+          ELIF method == "to_datetime":
+              df_clean[column] = pandas.to_datetime(
+                  df_clean[column], errors="coerce")
+
+          ELIF method == "to_string":
+              df_clean[column] = df_clean[column].astype(str)
+
+          ELIF method == "to_integer":
+              df_clean[column] = pandas.to_numeric(
+                  df_clean[column], errors="coerce").astype("Int64")
+
+          new_nulls = df_clean[column].isnull().sum()
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              new_nulls_introduced: new_nulls }
+
+   ── action_type == "drop_duplicates" ────────────────────────────────────
+
+          rows_before = len(df_clean)
+
+          IF column == "dataset-wide" OR column == "all":
+              df_clean.drop_duplicates(inplace=True)
+          ELSE:
+              df_clean.drop_duplicates(subset=[column], inplace=True)
+
+          df_clean.reset_index(drop=True, inplace=True)
+          rows_removed = rows_before - len(df_clean)
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              rows_removed: rows_removed }
+
+   ── action_type == "drop_column" ────────────────────────────────────────
+
+          (already passed safety check above)
+          df_clean.drop(columns=[column], inplace=True)
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              column_dropped: column }
+
+   ── action_type == "standardize_format" ─────────────────────────────────
+
+          IF method == "lowercase":
+              df_clean[column] = df_clean[column].str.lower().str.strip()
+
+          ELIF method == "uppercase":
+              df_clean[column] = df_clean[column].str.upper().str.strip()
+
+          ELIF method == "titlecase":
+              df_clean[column] = df_clean[column].str.title().str.strip()
+
+          ELIF method == "strip_whitespace":
+              df_clean[column] = df_clean[column].str.strip()
+
+          ELIF method == "remove_special_chars":
+              df_clean[column] = df_clean[column].str.replace(
+                  r"[^a-zA-Z0-9\s]", "", regex=True)
+
+          ELIF method starts with "regex:":
+              extract pattern string after "regex: "
+              df_clean[column] = df_clean[column].str.replace(
+                  pattern, "", regex=True)
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              column: column, method_applied: method }
+
+   ── action_type == "flag_invalid" ───────────────────────────────────────
+
+          (Does NOT remove or modify data — adds a new boolean flag column)
+          new_col_name = column + "_invalid_flag"
+
+          IF method == "negative_values":
+              df_clean[new_col_name] = df_clean[column] < 0
+
+          ELIF method == "future_dates":
+              df_clean[new_col_name] = df_clean[column] > today's date
+
+          ELIF method == "zero_values":
+              df_clean[new_col_name] = df_clean[column] == 0
+
+          flags_raised = int(df_clean[new_col_name].sum())
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              flag_column_created: new_col_name,
+              flags_raised: flags_raised }
+
+   ── action_type == "remove_rows" ────────────────────────────────────────
+
+          rows_before = len(df_clean)
+
+          IF method == "negative_values":
+              df_clean = df_clean[df_clean[column] >= 0]
+
+          ELIF method == "future_dates":
+              df_clean = df_clean[df_clean[column] <= today's date]
+
+          ELIF method starts with "where:":
+              extract condition string after "where: "
+              df_clean = df_clean.query(condition)
+
+          df_clean.reset_index(drop=True, inplace=True)
+          rows_removed = rows_before - len(df_clean)
+
+          append to execution_log:
+            { action_id, status: "SUCCESS",
+              rows_removed: rows_removed }
+
+   ── END OF ACTION EXECUTION LOOP ────────────────────────────────────────
+
+--------------------------------------------------------------------------------
+BLOCK 4 — POST-EXECUTION SNAPSHOT & COMPARISON
+--------------------------------------------------------------------------------
+
+7. Capture after_snapshot:
+      after_snapshot = {
+          "total_rows"     : len(df_clean),
+          "total_columns"  : len(df_clean.columns),
+          "null_counts"    : df_clean.isnull().sum().to_dict(),
+          "dtypes"         : df_clean.dtypes.astype(str).to_dict(),
+          "duplicate_rows" : df_clean.duplicated().sum()
+      }
+
+8. Build cleaning_summary by comparing before and after snapshots:
+      cleaning_summary = {
+          "rows_before"        : before_snapshot["total_rows"],
+          "rows_after"         : after_snapshot["total_rows"],
+          "rows_removed"       : rows_before - rows_after,
+          "columns_before"     : before_snapshot["total_columns"],
+          "columns_after"      : after_snapshot["total_columns"],
+          "columns_dropped"    : columns_before - columns_after,
+          "nulls_before"       : sum(before_snapshot["null_counts"].values()),
+          "nulls_after"        : sum(after_snapshot["null_counts"].values()),
+          "nulls_resolved"     : nulls_before - nulls_after,
+          "duplicates_removed" : before_snapshot["duplicate_rows"]
+                                 - after_snapshot["duplicate_rows"],
+          "actions_succeeded"  : count of execution_log entries
+                                 where status == "SUCCESS",
+          "actions_skipped"    : count of execution_log entries
+                                 where status == "SKIPPED",
+          "actions_failed"     : count of execution_log entries
+                                 where status == "FAILED"
+      }
+
+--------------------------------------------------------------------------------
+BLOCK 5 — PRINT CLEANING SUMMARY TO TERMINAL
+--------------------------------------------------------------------------------
+
+9. Print to terminal:
+    ─────────────────────────────────────────────────────
+    CLEANING EXECUTION — COMPLETE
+    ─────────────────────────────────────────────────────
+    Rows        : [rows_before] → [rows_after]
+                  ([rows_removed] removed)
+    Columns     : [columns_before] → [columns_after]
+    Nulls       : [nulls_before] → [nulls_after]
+                  ([nulls_resolved] resolved)
+    Duplicates  : [duplicates_removed] removed
+    ─────────────────────────────────────────────────────
+    Actions     : [succeeded] succeeded /
+                  [skipped] skipped /
+                  [failed] failed
+    ─────────────────────────────────────────────────────
+    IF actions_failed > 0:
+        Print: "⚠ [n] actions failed.
+                Check execution_log.json for details."
+    IF actions_skipped > 0:
+        Print: "ℹ [n] actions skipped
+                (protected columns or missing columns)."
+    ─────────────────────────────────────────────────────
+    Clean data saved. Proceeding to analysis phase...
+    ─────────────────────────────────────────────────────
+
+--------------------------------------------------------------------------------
+BLOCK 6 — SAVE ALL OUTPUTS
+--------------------------------------------------------------------------------
+
+10. Save df_clean         → output/cleaned_data.csv    (index=False)
+11. Save execution_log    → output/execution_log.json
+12. Save cleaning_summary → output/cleaning_summary.json
+
+--------------------------------------------------------------------------------
+BLOCK 7 — OUTPUT & HANDOFF
+--------------------------------------------------------------------------------
+
+13. RETURN:
+        df_clean         → passed to Step 6 (Analysis Framework Discussion)
+        cleaning_summary → passed to Step 6 as context for agents
+
+================================================================================
+OUTPUT
+================================================================================
+
+df_clean          (DataFrame)   →  fully cleaned dataset
+cleaning_summary  (dict)        →  before/after comparison stats
+
+Saved to : output/cleaned_data.csv
+           output/execution_log.json
+           output/cleaning_summary.json
+Passed to: Step 6 — Analysis Framework Discussion
+
+================================================================================
+EDGE CASES HANDLED
+================================================================================
+
+  Situation                              How It's Handled
+  ──────────────────────────────────     ────────────────────────────────────
+  Action targets a protected key column  Skipped — reason logged
+  Column in plan no longer in df         Skipped — reason logged
+  fix_dtype introduces new nulls         Counted and logged — not an error
+  drop_nulls removes too many rows       Logged — user reviews execution_log
+  Unsupported method string              try/except catches — logged as FAILED
+  drop_duplicates on full dataset        Handled via "dataset-wide" keyword
+  flag_invalid creates duplicate col     Overwritten — not duplicated
+  All actions fail                       Summary shows 0 changes —
+                                         user warned to review log
+
+================================================================================
+END OF STEP 5 ALGORITHM
+================================================================================

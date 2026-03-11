@@ -1,0 +1,197 @@
+{
+  "file_meta": {
+    "file_name": "test_sales.csv",
+    "file_path": "/tmp/test_sales.csv",
+    "file_type": ".csv",
+    "total_rows": 51,
+    "total_columns": 9,
+    "file_size_kb": 3.6
+  },
+  "sample_rows": [
+    {
+      "order_id": 1001,
+      "customer_name": "Alice Johnson",
+      "product_category": "Electronics",
+      "region": "North",
+      "revenue": 1200.5,
+      "cost": 850.0,
+      "quantity": 2,
+      "order_date": "2024-01-05",
+      "status": "Completed"
+    },
+    {
+      "order_id": 1002,
+      "customer_name": "Bob Smith",
+      "product_category": "Clothing",
+      "region": "South",
+      "revenue": 340.0,
+      "cost": 180.0,
+      "quantity": 3,
+      "order_date": "2024-01-07",
+      "status": "Completed"
+    },
+    {
+      "order_id": 1003,
+      "customer_name": "Carol White",
+      "product_category": "Electronics",
+      "region": "East",
+      "revenue": 2500.0,
+      "cost": 1800.0,
+      "quantity": 1,
+      "order_date": "2024-01-10",
+      "status": "Completed"
+    },
+    {
+      "order_id": 1004,
+      "customer_name": "David Brown",
+      "product_category": "Furniture",
+      "region": "West",
+      "revenue": 4500.0,
+      "cost": 3100.0,
+      "quantity": 1,
+      "order_date": "2024-01-12",
+      "status": "Pending"
+    },
+    {
+      "order_id": 1005,
+      "customer_name": "Eve Davis",
+      "product_category": "Clothing",
+      "region": "North",
+      "revenue": 125.75,
+      "cost": 60.0,
+      "quantity": 2,
+      "order_date": "2024-01-15",
+      "status": "Completed"
+    }
+  ],
+  "column_profiles": [
+    {
+      "column_name": "order_id",
+      "inferred_type": "numeric",
+      "dtype_raw": "int64",
+      "null_count": 0,
+      "null_percentage": 0.0,
+      "unique_count": 50,
+      "unique_percentage": 98.04,
+      "min": 1001.0,
+      "max": 1050.0,
+      "mean": 1025.18,
+      "median": 1025.0,
+      "std_dev": 14.61
+    },
+    {
+      "column_name": "customer_name",
+      "inferred_type": "text",
+      "dtype_raw": "str",
+      "null_count": 0,
+      "null_percentage": 0.0,
+      "unique_count": 50,
+      "unique_percentage": 98.04
+    },
+    {
+      "column_name": "product_category",
+      "inferred_type": "categorical",
+      "dtype_raw": "str",
+      "null_count": 0,
+      "null_percentage": 0.0,
+      "unique_count": 3,
+      "unique_percentage": 5.88,
+      "top_5_values": {
+        "Electronics": 20,
+        "Clothing": 18,
+        "Furniture": 13
+      }
+    },
+    {
+      "column_name": "region",
+      "inferred_type": "categorical",
+      "dtype_raw": "str",
+      "null_count": 0,
+      "null_percentage": 0.0,
+      "unique_count": 4,
+      "unique_percentage": 7.84,
+      "top_5_values": {
+        "North": 14,
+        "South": 13,
+        "East": 12,
+        "West": 12
+      }
+    },
+    {
+      "column_name": "revenue",
+      "inferred_type": "numeric",
+      "dtype_raw": "float64",
+      "null_count": 2,
+      "null_percentage": 3.92,
+      "unique_count": 48,
+      "unique_percentage": 94.12,
+      "min": -150.0,
+      "max": 6100.0,
+      "mean": 1736.73,
+      "median": 990.0,
+      "std_dev": 1733.25
+    },
+    {
+      "column_name": "cost",
+      "inferred_type": "numeric",
+      "dtype_raw": "float64",
+      "null_count": 1,
+      "null_percentage": 1.96,
+      "unique_count": 47,
+      "unique_percentage": 92.16,
+      "min": 25.0,
+      "max": 4300.0,
+      "mean": 1277.24,
+      "median": 815.0,
+      "std_dev": 1238.0
+    },
+    {
+      "column_name": "quantity",
+      "inferred_type": "numeric",
+      "dtype_raw": "int64",
+      "null_count": 0,
+      "null_percentage": 0.0,
+      "unique_count": 5,
+      "unique_percentage": 9.8,
+      "min": 1.0,
+      "max": 5.0,
+      "mean": 1.76,
+      "median": 1.0,
+      "std_dev": 1.09
+    },
+    {
+      "column_name": "order_date",
+      "inferred_type": "text",
+      "dtype_raw": "str",
+      "null_count": 0,
+      "null_percentage": 0.0,
+      "unique_count": 50,
+      "unique_percentage": 98.04
+    },
+    {
+      "column_name": "status",
+      "inferred_type": "categorical",
+      "dtype_raw": "str",
+      "null_count": 0,
+      "null_percentage": 0.0,
+      "unique_count": 3,
+      "unique_percentage": 5.88,
+      "top_5_values": {
+        "Completed": 42,
+        "Pending": 5,
+        "Refunded": 4
+      }
+    }
+  ],
+  "data_quality_flags": {
+    "columns_with_nulls": [
+      "revenue",
+      "cost"
+    ],
+    "columns_over_30pct_null": [],
+    "possible_duplicate_rows": 1,
+    "columns_all_unique": [],
+    "columns_single_value": [],
+    "mixed_type_suspicions": []
+  }
+}

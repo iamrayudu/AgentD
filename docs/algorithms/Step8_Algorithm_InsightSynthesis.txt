@@ -1,0 +1,450 @@
+================================================================================
+STEP 8 — INSIGHT SYNTHESIS & FINAL OUTPUT
+AI-Powered Business Data Analysis System
+================================================================================
+
+PURPOSE
+-------
+Take all raw results from Step 7 and transform them into clear, ranked,
+business-ready insights. A Synthesis Agent runs 4 structured passes over
+the results — deduplication, relevance ranking, plain-English explanation,
+and confidence tagging.
+
+The final output is printed to the terminal and saved as a reusable
+insights.json with a fully defined schema.
+
+This is the LAST agent call in the entire pipeline.
+
+================================================================================
+INPUTS
+================================================================================
+
+raw_results      (list)  →  received from Step 7
+context_document (dict)  →  global shared memory from Step 3
+
+================================================================================
+ALGORITHM
+================================================================================
+
+--------------------------------------------------------------------------------
+BLOCK 1 — PRE-SYNTHESIS VALIDATION
+--------------------------------------------------------------------------------
+
+1. Load raw_results
+
+2. Filter to successful results only:
+      valid_results = [r for r in raw_results
+                       where r["status"] == "SUCCESS"]
+
+3. IF len(valid_results) == 0:
+      print: "ERROR: No successful analysis results to synthesize."
+      print: "Check raw_results.json and execution_errors.json"
+      EXIT step gracefully — do not crash the pipeline
+
+4. Print: "Synthesizing [len(valid_results)] analysis results..."
+
+5. Extract business context for agent use:
+      business_objective = context_document
+                           ["extracted_context"]["business_objective"]
+      domain             = context_document
+                           ["domain_summary"]["domain"]
+      key_columns        = context_document
+                           ["extracted_context"]["key_columns"]
+      domain_tags        = context_document
+                           ["extracted_context"]["domain_tags"]
+
+--------------------------------------------------------------------------------
+BLOCK 2 — PASS 1: DEDUPLICATION
+--------------------------------------------------------------------------------
+
+6. Build system prompt for Pass 1:
+
+   system_prompt_pass1 =
+   """
+   You are a senior analytical synthesizer.
+   You will receive a list of analysis results from multiple agents.
+
+   Your task in this pass: DEDUPLICATION.
+
+   Identify groups of results that answer the same underlying question.
+   For each group:
+     - Keep the result with the strongest statistical evidence
+     - Merge their plain_english interpretations into one
+     - Discard the weaker duplicates
+
+   Rules:
+     - Two results are duplicates if they use the same columns
+       AND their findings point to the same conclusion
+     - A correlation and a hypothesis test on the same columns
+       are NOT duplicates — they answer different questions
+     - Descriptive stats and distribution tests on the same column
+       ARE duplicates — keep the richer one
+
+   Return a JSON list of deduplicated results.
+   Each entry must keep ALL original fields from the input.
+   Add one new field: "merged_from" — list of analysis_ids merged
+   into this result (empty list [] if not merged).
+   Return ONLY valid JSON. No preamble. No markdown.
+   """
+
+7. Build user message:
+      "BUSINESS OBJECTIVE:\n" + business_objective
+      + "\n\nANALYSIS RESULTS:\n"
+      + JSON string of valid_results
+
+8. Call Claude API:
+      model     : "claude-sonnet-4-20250514"
+      max_tokens: 2000
+      system    : system_prompt_pass1
+      messages  : [{ "role": "user", "content": user_message }]
+
+9. IF API fails:
+      deduplicated_results = valid_results
+      log: "Pass 1 (deduplication) skipped due to API failure"
+   ELSE:
+      Parse response as JSON → deduplicated_results
+      IF parsing fails:
+          deduplicated_results = valid_results
+          log: "Pass 1 parsing failed — using all raw results"
+
+10. Print: "Pass 1 complete —
+            [len(valid_results)] → [len(deduplicated_results)]
+            after deduplication"
+
+--------------------------------------------------------------------------------
+BLOCK 3 — PASS 2: RELEVANCE RANKING
+--------------------------------------------------------------------------------
+
+11. Build system prompt for Pass 2:
+
+   system_prompt_pass2 =
+   """
+   You are a senior analytical synthesizer.
+   You will receive a list of deduplicated analysis results.
+
+   Your task in this pass: RELEVANCE RANKING.
+
+   Score each result from 1 to 10 based on:
+     - How directly it answers the business objective  (weight: 40%)
+     - Strength of statistical evidence                (weight: 30%)
+       (significant p-value, strong correlation, or pure calculation)
+     - Actionability — can the business act on this?   (weight: 20%)
+     - Novelty — does it reveal something non-obvious? (weight: 10%)
+
+   Score guidelines:
+     9-10 : Directly answers the business objective with
+            strong statistical evidence
+     7-8  : Highly relevant, actionable, clear signal
+     5-6  : Useful context, moderate evidence
+     3-4  : Peripheral finding, weak signal
+     1-2  : Technically valid but low business value
+
+   Return the same JSON list with one new field per entry:
+     "relevance_score" : integer 1-10
+   Sort the list by relevance_score descending (highest first).
+   Return ONLY valid JSON. No preamble. No markdown.
+   """
+
+12. Build user message:
+      "BUSINESS OBJECTIVE: " + business_objective
+      + "\nDOMAIN: " + domain
+      + "\nKEY COLUMNS: " + JSON string of key_columns
+      + "\n\nRESULTS TO RANK:\n"
+      + JSON string of deduplicated_results
+
+13. Call Claude API:
+      model     : "claude-sonnet-4-20250514"
+      max_tokens: 2000
+      system    : system_prompt_pass2
+      messages  : [{ "role": "user", "content": user_message }]
+
+14. IF API fails:
+      ranked_results = deduplicated_results
+      FOR each result → result["relevance_score"] = 5
+      log: "Pass 2 (ranking) skipped — default score 5 assigned"
+   ELSE:
+      Parse response as JSON → ranked_results
+      IF parsing fails:
+          ranked_results = deduplicated_results
+          FOR each result → result["relevance_score"] = 5
+          log: "Pass 2 parsing failed — default score applied"
+
+15. Print: "Pass 2 complete — results ranked by business relevance"
+
+--------------------------------------------------------------------------------
+BLOCK 4 — PASS 3: PLAIN-ENGLISH EXPLANATION
+--------------------------------------------------------------------------------
+
+16. Build system prompt for Pass 3:
+
+   system_prompt_pass3 =
+   """
+   You are a senior analytical synthesizer writing for a business audience.
+   You will receive ranked analysis results.
+
+   Your task in this pass: PLAIN-ENGLISH EXPLANATION.
+
+   For each result, write a clear complete explanation (2-3 sentences):
+     Sentence 1: What the analysis found (the actual finding with numbers)
+     Sentence 2: What this means for the business
+                 (connect directly to the business objective)
+     Sentence 3: What action or question this raises
+                 (only if clear and non-generic — skip if forced)
+
+   Rules:
+     - Never use statistical jargon without immediate plain explanation
+     - Always reference actual numbers from the result_value field
+     - Be specific — never write "this could indicate a trend"
+     - Write as if presenting to a non-technical executive
+     - Replace the existing plain_english field — do not append to it
+
+   Return the same JSON list with the "plain_english" field
+   updated for each entry.
+   Return ONLY valid JSON. No preamble. No markdown.
+   """
+
+17. Build user message:
+      "BUSINESS OBJECTIVE: " + business_objective
+      + "\nDOMAIN: " + domain
+      + "\n\nRESULTS TO EXPLAIN:\n"
+      + JSON string of ranked_results
+
+18. Call Claude API:
+      model     : "claude-sonnet-4-20250514"
+      max_tokens: 3000
+      system    : system_prompt_pass3
+      messages  : [{ "role": "user", "content": user_message }]
+
+19. IF API fails:
+      explained_results = ranked_results
+      log: "Pass 3 (explanation) skipped — existing plain_english kept"
+   ELSE:
+      Parse response as JSON → explained_results
+      IF parsing fails:
+          explained_results = ranked_results
+          log: "Pass 3 parsing failed — existing plain_english kept"
+
+20. Print: "Pass 3 complete — plain-English explanations written"
+
+--------------------------------------------------------------------------------
+BLOCK 5 — PASS 4: CONFIDENCE TAGGING
+--------------------------------------------------------------------------------
+
+21. Build system prompt for Pass 4:
+
+   system_prompt_pass4 =
+   """
+   You are a senior analytical synthesizer.
+   You will receive explained analysis results.
+
+   Your task in this pass: CONFIDENCE TAGGING.
+
+   Assign a confidence level to each result:
+
+   HIGH — ALL of these are true:
+     - Statistically significant (p < 0.05) OR strong correlation
+       (|r| >= 0.7) OR result is a pure calculation (not inferential)
+     - Sample size adequate (n > 30)
+     - Result unlikely to be sensitive to cleaning decisions
+
+   MEDIUM — ANY of these:
+     - Borderline significance (0.05 < p < 0.10)
+     - Moderate correlation (0.4 <= |r| < 0.7)
+     - Could be affected by cleaning decisions made
+     - Small sample size (10 < n <= 30)
+
+   LOW — ANY of these:
+     - Not significant (p >= 0.10)
+     - Weak or negligible correlation (|r| < 0.4)
+     - Very small sample (n <= 10)
+     - Column had heavy null imputation before analysis
+
+   Also assign domain_tags — 1 to 3 keyword tags describing
+   the finding's topic.
+   Examples: ["revenue", "seasonal"], ["customer", "anomaly"],
+             ["cost", "trend"], ["segmentation", "performance"]
+
+   Return the same JSON list with two new fields per entry:
+     "confidence" : "HIGH" | "MEDIUM" | "LOW"
+     "tags"       : list of 1-3 string tags
+   Return ONLY valid JSON. No preamble. No markdown.
+   """
+
+22. Build user message:
+      "DOMAIN: " + domain
+      + "\nDOMAIN TAGS: " + JSON string of domain_tags
+      + "\nBUSINESS OBJECTIVE: " + business_objective
+      + "\n\nRESULTS TO TAG:\n"
+      + JSON string of explained_results
+
+23. Call Claude API:
+      model     : "claude-sonnet-4-20250514"
+      max_tokens: 2000
+      system    : system_prompt_pass4
+      messages  : [{ "role": "user", "content": user_message }]
+
+24. IF API fails:
+      tagged_results = explained_results
+      FOR each result:
+          result["confidence"] = "MEDIUM"
+          result["tags"]       = domain_tags[:2]
+      log: "Pass 4 (confidence tagging) skipped — defaults applied"
+   ELSE:
+      Parse response as JSON → tagged_results
+      IF parsing fails:
+          tagged_results = explained_results
+          FOR each result:
+              result["confidence"] = "MEDIUM"
+              result["tags"]       = domain_tags[:2]
+          log: "Pass 4 parsing failed — default confidence applied"
+
+25. Print: "Pass 4 complete — confidence levels and tags assigned"
+
+--------------------------------------------------------------------------------
+BLOCK 6 — BUILD FINAL INSIGHTS OBJECT
+--------------------------------------------------------------------------------
+
+26. Initialize final_insights = []
+
+27. FOR each result in tagged_results:
+      Build insight entry:
+      {
+          "insight_id"      : auto-incremented integer (1, 2, 3...),
+          "rank"            : result["relevance_score"],
+          "title"           : result["analysis_name"],
+          "source_agent"    : result["agent_id"],
+          "analysis_type"   : result["analysis_type"],
+          "test_used"       : result["method_used"],
+          "columns"         : result["columns_used"],
+          "result"          : result["result_value"],
+          "plain_english"   : result["plain_english"],
+          "confidence"      : result["confidence"],
+          "tags"            : result["tags"],
+          "merged_from"     : result.get("merged_from", []),
+          "analysis_id_ref" : result["analysis_id"]
+      }
+      Append to final_insights
+
+28. Sort final_insights:
+        Primary   : rank descending (10 first)
+        Secondary : confidence order (HIGH → MEDIUM → LOW)
+        Tertiary  : analysis_type order:
+                    hypothesis_test → correlation → financial
+                    → trend → segmentation → descriptive → anomaly
+
+29. Re-number insight_id sequentially after sorting (1, 2, 3...)
+
+30. Build insights_output:
+    insights_output = {
+        "generated_at"       : current timestamp (ISO format),
+        "file_analyzed"      : context_document
+                               ["source_info"]["file_name"],
+        "business_objective" : business_objective,
+        "domain"             : domain,
+        "total_insights"     : len(final_insights),
+        "high_confidence"    : count where confidence == "HIGH",
+        "medium_confidence"  : count where confidence == "MEDIUM",
+        "low_confidence"     : count where confidence == "LOW",
+        "insights"           : final_insights
+    }
+
+--------------------------------------------------------------------------------
+BLOCK 7 — PRINT FINAL INSIGHT REPORT TO TERMINAL
+--------------------------------------------------------------------------------
+
+31. Print to terminal:
+
+    ═════════════════════════════════════════════════════
+    FINAL INSIGHT REPORT
+    ═════════════════════════════════════════════════════
+    File      : [file_analyzed]
+    Objective : [business_objective]
+    Domain    : [domain]
+    ─────────────────────────────────────────────────────
+    Total Insights  : [total_insights]
+    High Confidence : [high_confidence]
+    Medium          : [medium_confidence]
+    Low             : [low_confidence]
+    ═════════════════════════════════════════════════════
+
+    FOR each insight in final_insights:
+
+    ─────────────────────────────────────────────────────
+    INSIGHT #[insight_id]  |  Rank: [rank]/10
+    [title]
+    ─────────────────────────────────────────────────────
+    Confidence : [confidence]
+    Tags       : [tags]
+    Method     : [test_used]
+    Columns    : [columns]
+    ─────────────────────────────────────────────────────
+    [plain_english]
+    ─────────────────────────────────────────────────────
+
+    ═════════════════════════════════════════════════════
+    END OF REPORT — All insights saved to insights.json
+    ═════════════════════════════════════════════════════
+
+--------------------------------------------------------------------------------
+BLOCK 8 — SAVE OUTPUTS
+--------------------------------------------------------------------------------
+
+32. Save insights_output → output/insights.json
+33. Save tagged_results  → output/synthesis_log.json
+    (full intermediate synthesis state — useful for debugging)
+
+--------------------------------------------------------------------------------
+BLOCK 9 — OUTPUT & HANDOFF
+--------------------------------------------------------------------------------
+
+34. RETURN:
+        insights_output → passed to Step 9 (Output Storage)
+
+35. Print: "Insight synthesis complete.
+            Proceeding to final output packaging..."
+
+================================================================================
+OUTPUT
+================================================================================
+
+insights_output (dict / JSON) containing:
+    - generated_at
+    - file_analyzed
+    - business_objective
+    - domain
+    - total_insights
+    - high_confidence / medium_confidence / low_confidence (counts)
+    - insights (list) — each with:
+        insight_id, rank, title, source_agent, analysis_type,
+        test_used, columns, result, plain_english,
+        confidence, tags, merged_from, analysis_id_ref
+
+Saved to : output/insights.json
+           output/synthesis_log.json
+Passed to: Step 9 — Output Storage
+
+================================================================================
+EDGE CASES HANDLED
+================================================================================
+
+  Situation                              How It's Handled
+  ──────────────────────────────────     ────────────────────────────────────
+  No successful results from Step 7      Hard stop with clear message —
+                                         step exits gracefully
+  Pass 1 API fails                       Raw results passed forward unchanged
+  Pass 2 API fails                       Default score of 5 assigned to all
+  Pass 3 API fails                       Existing plain_english from Step 7
+                                         kept as-is
+  Pass 4 API fails                       Default MEDIUM confidence +
+                                         domain_tags[:2] applied
+  Any pass JSON parsing fails            Previous pass output used as fallback
+  All results are LOW confidence         Still reported — user warned in
+                                         terminal to interpret carefully
+  Merged result loses important detail   merged_from field preserves full
+                                         audit trail of source analysis_ids
+  result_value field is very large       Kept as-is in insights.json —
+                                         matrix results may be large
+
+================================================================================
+END OF STEP 8 ALGORITHM
+================================================================================

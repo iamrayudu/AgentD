@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python main.py ../input/test_data_table_raw_sample.xlsx)",
+      "Bash(python3 main.py ../input/test_data_table_raw_sample.xlsx)",
+      "Bash(which python3:*)",
+      "Bash(pip3 install:*)"
+    ]
+  }
+}

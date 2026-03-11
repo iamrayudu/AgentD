@@ -1,0 +1,34 @@
+{
+  "domain": "Educational Testing & Assessment (GED/High School Equivalency)",
+  "company_type": "Educational testing organization or state education department managing GED examinations",
+  "dataset_description": "This dataset contains GED (General Educational Development) exam results and test center information spanning 2014-2022. Each row represents an individual exam attempt for specific subjects, tracking candidate performance, completion status, and testing location details across multiple test centers primarily in correctional facilities and adult education centers.",
+  "column_interpretations": {
+    "CANDIDATE_ID": "Unique identifier for each GED test taker",
+    "EXAM_SUBJECT": "Specific GED subject area being tested (Math, Science, Social Studies, Reasoning, Civics)",
+    "ON_VUE": "Binary flag indicating if exam was taken via OnVue online proctoring platform",
+    "GED_READY": "Binary flag indicating if candidate used GED Ready practice test",
+    "LANGUAGE_CODE": "Test language (ENU for English, ESP for Spanish)",
+    "RESULT_ID": "Unique identifier for each specific exam attempt/result",
+    "EXAM_START": "Date and time when the exam session began",
+    "SCORE": "Numerical test score achieved by the candidate",
+    "FIRST_COMPLETE": "Binary flag indicating if candidate completed the exam on their first attempt",
+    "FIRST_PASSED": "Binary flag indicating if candidate passed the exam on their first attempt",
+    "MAKE_COMPLETE": "Binary flag for makeup exam completion status",
+    "MAKE_PASSED": "Binary flag for makeup exam pass status",
+    "TEST_CENTER_ID": "Unique identifier for the testing facility",
+    "T_NAME": "Full name of the testing center or facility",
+    "T_STATE": "US state where the test center is located",
+    "T_ADDRESS": "Street address of the testing center",
+    "T_CITY": "City where the test center is located",
+    "T_POSTAL_CODE": "ZIP code of the testing center (incorrectly parsed as datetime)"
+  },
+  "notable_observations": [
+    "Heavy concentration in Minnesota (59% of records) with \"*UP and OP Delivery ONLY - A-BE*\" center handling majority of tests",
+    "Significant presence of Department of Corrections (DOC) facilities, indicating substantial prison-based GED testing",
+    "High null rates (59.5%) in completion/passing flags suggest data collection issues or exam incompletions",
+    "T_POSTAL_CODE column incorrectly parsed as datetime instead of numeric postal codes",
+    "Score range 0-520 with mean of 140.58 suggests standardized scoring system",
+    "Only 8% of exams taken via OnVue platform, indicating primarily in-person testing",
+    "54% of candidates used GED Ready practice tests before actual examination"
+  ]
+}

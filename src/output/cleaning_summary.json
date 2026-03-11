@@ -1,0 +1,15 @@
+{
+  "rows_before": 27830,
+  "rows_after": 27830,
+  "rows_removed": 0,
+  "columns_before": 18,
+  "columns_after": 18,
+  "columns_dropped": 0,
+  "nulls_before": 69453,
+  "nulls_after": 69453,
+  "nulls_resolved": 0,
+  "duplicates_removed": 0,
+  "actions_succeeded": 0,
+  "actions_skipped": 0,
+  "actions_failed": 1
+}

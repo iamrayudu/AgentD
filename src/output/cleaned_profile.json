@@ -1,0 +1,222 @@
+{
+  "total_rows": 27830,
+  "total_columns": 18,
+  "column_profiles": [
+    {
+      "column_name": "CANDIDATE_ID",
+      "inferred_type": "numeric",
+      "null_count": 0,
+      "unique_count": 4943,
+      "min": 1085717.0,
+      "max": 7454051.0,
+      "mean": 6244684.11,
+      "std": 812777.86
+    },
+    {
+      "column_name": "EXAM_SUBJECT",
+      "inferred_type": "categorical",
+      "null_count": 11,
+      "unique_count": 5,
+      "top_5_values": {
+        "REASONING": 7330,
+        "MATH": 7246,
+        "SOCIAL_STUDIES": 7073,
+        "SCIENCE": 6004,
+        "CIVICS": 166
+      }
+    },
+    {
+      "column_name": "ON_VUE",
+      "inferred_type": "numeric",
+      "null_count": 0,
+      "unique_count": 2,
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.08,
+      "std": 0.27
+    },
+    {
+      "column_name": "GED_READY",
+      "inferred_type": "numeric",
+      "null_count": 0,
+      "unique_count": 2,
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.54,
+      "std": 0.5
+    },
+    {
+      "column_name": "LANGUAGE_CODE",
+      "inferred_type": "categorical",
+      "null_count": 0,
+      "unique_count": 2,
+      "top_5_values": {
+        "ENU": 26245,
+        "ESP": 1585
+      }
+    },
+    {
+      "column_name": "RESULT_ID",
+      "inferred_type": "numeric",
+      "null_count": 642,
+      "unique_count": 27188,
+      "min": 68788.0,
+      "max": 16726746.0,
+      "mean": 14551204.82,
+      "std": 1810285.64
+    },
+    {
+      "column_name": "EXAM_START",
+      "inferred_type": "datetime",
+      "null_count": 1632,
+      "unique_count": 25415,
+      "earliest_date": "2014-09-22 21:27:00",
+      "latest_date": "2022-10-02 00:17:00"
+    },
+    {
+      "column_name": "SCORE",
+      "inferred_type": "numeric",
+      "null_count": 642,
+      "unique_count": 143,
+      "min": 0.0,
+      "max": 520.0,
+      "mean": 140.58,
+      "std": 38.43
+    },
+    {
+      "column_name": "FIRST_COMPLETE",
+      "inferred_type": "numeric",
+      "null_count": 16563,
+      "unique_count": 2,
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.85,
+      "std": 0.36
+    },
+    {
+      "column_name": "FIRST_PASSED",
+      "inferred_type": "numeric",
+      "null_count": 16563,
+      "unique_count": 2,
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.74,
+      "std": 0.44
+    },
+    {
+      "column_name": "MAKE_COMPLETE",
+      "inferred_type": "numeric",
+      "null_count": 16563,
+      "unique_count": 2,
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.17,
+      "std": 0.37
+    },
+    {
+      "column_name": "MAKE_PASSED",
+      "inferred_type": "numeric",
+      "null_count": 16563,
+      "unique_count": 2,
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.14,
+      "std": 0.35
+    },
+    {
+      "column_name": "TEST_CENTER_ID",
+      "inferred_type": "numeric",
+      "null_count": 12,
+      "unique_count": 1417,
+      "min": 541.0,
+      "max": 9000520712.0,
+      "mean": 80686506.1,
+      "std": 812594386.66
+    },
+    {
+      "column_name": "T_NAME",
+      "inferred_type": "categorical",
+      "null_count": 12,
+      "unique_count": 1389,
+      "top_5_values": {
+        "*UP and OP Delivery ONLY - A-BE*": 16140,
+        "DOC OH DRC Training & Educ Center": 197,
+        "DOC MI State of Michigan DTMB": 91,
+        "MS Military Dept./Mississippi Challenge Academy": 85,
+        "AVNA Learning Center-NYC": 83
+      }
+    },
+    {
+      "column_name": "T_STATE",
+      "inferred_type": "categorical",
+      "null_count": 141,
+      "unique_count": 48,
+      "top_5_values": {
+        "MN": 16438,
+        "FL": 1236,
+        "GA": 912,
+        "NY": 729,
+        "CA": 677
+      }
+    },
+    {
+      "column_name": "T_ADDRESS",
+      "inferred_type": "categorical",
+      "null_count": 12,
+      "unique_count": 1360,
+      "top_5_values": {
+        "5601 Green Valley Dr.": 16140,
+        "1580 St. Rt 56": 197,
+        "608 W Allegan Street": 91,
+        "Building 80 Halloran Avenue": 85,
+        "139 Fulton St.": 83
+      }
+    },
+    {
+      "column_name": "T_CITY",
+      "inferred_type": "categorical",
+      "null_count": 12,
+      "unique_count": 1015,
+      "top_5_values": {
+        "Bloomington": 16140,
+        "London": 230,
+        "Phoenix": 200,
+        "New York": 170,
+        "Bronx": 139
+      }
+    },
+    {
+      "column_name": "T_POSTAL_CODE",
+      "inferred_type": "datetime",
+      "null_count": 85,
+      "unique_count": 1233,
+      "earliest_date": "1970-01-01 00:00:00",
+      "latest_date": "1970-01-01 00:00:00.009999999"
+    }
+  ],
+  "numeric_columns": [
+    "CANDIDATE_ID",
+    "ON_VUE",
+    "GED_READY",
+    "RESULT_ID",
+    "SCORE",
+    "FIRST_COMPLETE",
+    "FIRST_PASSED",
+    "MAKE_COMPLETE",
+    "MAKE_PASSED",
+    "TEST_CENTER_ID"
+  ],
+  "categorical_columns": [
+    "EXAM_SUBJECT",
+    "LANGUAGE_CODE",
+    "T_NAME",
+    "T_STATE",
+    "T_ADDRESS",
+    "T_CITY"
+  ],
+  "datetime_columns": [
+    "EXAM_START",
+    "T_POSTAL_CODE"
+  ],
+  "text_columns": []
+}

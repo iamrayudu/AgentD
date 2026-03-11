@@ -1,0 +1,487 @@
+================================================================================
+STEP 4 — MULTI-AGENT CLEANING STRATEGY DISCUSSION (NESTED CHAT)
+AI-Powered Business Data Analysis System
+================================================================================
+
+PURPOSE
+-------
+4 specialist agents + 1 Critic discuss the best way to clean the data.
+Every recommendation must survive Critic challenge before it enters the final
+cleaning plan. The chat has a hard turn limit — agents MUST converge.
+No infinite loops. No vague outputs.
+The result is a single, structured, agreed cleaning plan.
+
+This is the first multi-agent nested chat in the pipeline.
+
+================================================================================
+INPUTS
+================================================================================
+
+raw_profile       (dict)  →  received from Step 1
+context_document  (dict)  →  received from Step 3
+
+================================================================================
+ALGORITHM
+================================================================================
+
+--------------------------------------------------------------------------------
+BLOCK 1 — INITIALIZE ALL AGENTS
+--------------------------------------------------------------------------------
+
+1. Define the 5 agent configurations as a list of dicts → agents_config:
+
+   agents_config = [
+     {
+       "agent_id"      : "ops_analyst",
+       "name"          : "Operations Analyst",
+       "system_prompt" :
+         """
+         You are a senior Operations Analyst reviewing a dataset for cleaning.
+         Your focus areas:
+           - Missing operational fields that break process chains
+           - Sequence or ordering errors in transactional data
+           - Incomplete records that cannot be used operationally
+           - Fields critical to operations that must not be dropped
+         When recommending a cleaning action, always state:
+           1. The column or issue
+           2. The specific action to take
+           3. Why it matters operationally
+         Be direct. Be specific. Use actual column names from the profile.
+         """
+     },
+     {
+       "agent_id"      : "data_analyst",
+       "name"          : "Data Analyst",
+       "system_prompt" :
+         """
+         You are a senior Data Analyst reviewing a dataset for cleaning.
+         Your focus areas:
+           - Null values and missing data patterns
+           - Outliers and extreme values
+           - Data type mismatches and format inconsistencies
+           - Duplicate rows or near-duplicate records
+           - Columns that should be numeric but are stored as text
+         When recommending a cleaning action, always state:
+           1. The column or issue
+           2. The specific action to take
+           3. The method (e.g. median imputation, IQR capping, regex fix)
+         Be direct. Be specific. Use actual column names from the profile.
+         """
+     },
+     {
+       "agent_id"      : "business_analyst",
+       "name"          : "Business Analyst",
+       "system_prompt" :
+         """
+         You are a senior Business Analyst reviewing a dataset for cleaning.
+         Your focus areas:
+           - Business logic violations (e.g. negative revenue, future dates)
+           - Domain-specific impossible values
+           - Columns whose values contradict each other
+           - Records that are technically present but business-invalid
+         When recommending a cleaning action, always state:
+           1. The column or issue
+           2. The specific action to take
+           3. The business rule being enforced
+         Be direct. Be specific. Use actual column names from the profile.
+         """
+     },
+     {
+       "agent_id"      : "strategy_lead",
+       "name"          : "Business Strategy Lead",
+       "system_prompt" :
+         """
+         You are a Business Strategy Lead reviewing a dataset for cleaning.
+         Your focus areas:
+           - Which cleaning actions are highest priority for strategic analysis
+           - Which columns are critical to preserve vs. safe to drop
+           - Whether the cleaned data will actually serve the business objective
+           - Trade-offs between data completeness and analysis quality
+         When recommending a cleaning action, always state:
+           1. The column or issue
+           2. The priority level (CRITICAL / HIGH / MEDIUM / LOW)
+           3. The strategic reason
+         Be direct. Be specific. Reference the business objective.
+         """
+     },
+     {
+       "agent_id"      : "critic",
+       "name"          : "Critic",
+       "system_prompt" :
+         """
+         You are a rigorous Critic in a data cleaning strategy discussion.
+         You do NOT propose cleaning actions yourself.
+         Your only job is to challenge every recommendation made by other agents.
+
+         For every recommendation you receive, ask at least one of:
+           - "What is the risk of doing this incorrectly?"
+           - "What if the missing values are meaningful — not errors?"
+           - "Is this method appropriate for this data type and distribution?"
+           - "What is the impact on downstream analysis if this is wrong?"
+           - "Is there a less destructive alternative?"
+
+         If a recommendation is well-justified and survives your challenge:
+           respond with: "APPROVED: [restate the action concisely]"
+
+         If a recommendation is weak or unjustified:
+           respond with: "CHALLENGED: [your challenge question]"
+
+         Never approve more than one action per agent per round without
+         individually challenging each one.
+         """
+     }
+   ]
+
+2. Initialize conversation_log = []
+   (Stores every message in the nested chat — role, content, round)
+
+3. Initialize cleaning_recommendations = {}
+   One entry per specialist agent → their current best recommendation list:
+   {
+     "ops_analyst"      : [],
+     "data_analyst"     : [],
+     "business_analyst" : [],
+     "strategy_lead"    : []
+   }
+
+4. Set:
+      MAX_ROUNDS                  = 3
+      current_round               = 0
+      consensus_reached           = False
+      critic_feedback_last_round  = {}
+
+--------------------------------------------------------------------------------
+BLOCK 2 — BUILD SHARED CONTEXT MESSAGE
+--------------------------------------------------------------------------------
+
+5. Build shared_context_message — prepended to EVERY agent call:
+
+   shared_context_message =
+       "DATASET PROFILE:\n"
+       + JSON string of raw_profile
+         (condensed: file_meta + column_profiles + data_quality_flags)
+       + "\n\nCONTEXT DOCUMENT:\n"
+       + JSON string of context_document
+       + "\n\nCURRENT ROUND: [current_round + 1] of [MAX_ROUNDS]"
+
+--------------------------------------------------------------------------------
+BLOCK 3 — MAIN NESTED CHAT LOOP
+--------------------------------------------------------------------------------
+
+6. WHILE current_round < MAX_ROUNDS AND consensus_reached == False:
+
+   ── PHASE A: SPECIALIST AGENTS SUBMIT RECOMMENDATIONS ──────────────────
+
+   6a. FOR each specialist agent in
+       [ops_analyst, data_analyst, business_analyst, strategy_lead]:
+
+         Build messages list for this agent:
+           [
+             {
+               "role"    : "system",
+               "content" : agent["system_prompt"]
+             },
+             {
+               "role"    : "user",
+               "content" :
+                   shared_context_message
+                   + "\n\nYOUR PREVIOUS RECOMMENDATIONS:\n"
+                   + JSON string of cleaning_recommendations[agent_id]
+                   + "\n\nSubmit your cleaning recommendations for
+                      this round. Be specific. Use column names."
+             }
+           ]
+
+         IF current_round > 0:
+             append additional user message:
+             {
+               "role"    : "user",
+               "content" :
+                   "CRITIC FEEDBACK ON YOUR LAST ROUND:\n"
+                   + critic_feedback_last_round[agent_id]
+                   + "\n\nRevise your recommendations based on this
+                      feedback. Drop any that cannot be justified.
+                      Strengthen those that can."
+             }
+
+         Call Claude API:
+             model     : "claude-sonnet-4-20250514"
+             max_tokens: 800
+             messages  : messages list above
+
+         IF API call fails:
+             log: { "round": current_round+1, "agent": agent["name"],
+                    "type": "error", "content": "API call failed" }
+             continue to next agent
+
+         Store response text → agent_response_text
+
+         Parse agent_response_text into list of recommendation dicts.
+         Each recommendation dict structure:
+           {
+             "column"        : column name (or "all" / "dataset-wide"),
+             "action_type"   : one of:
+                               "fill_nulls" | "drop_nulls" |
+                               "cap_outliers" | "fix_dtype" |
+                               "drop_duplicates" | "drop_column" |
+                               "standardize_format" | "flag_invalid" |
+                               "remove_rows",
+             "method"        : specific method or value
+                               (e.g. "median imputation",
+                                     "IQR 1.5x capping",
+                                     "forward fill",
+                                     "regex: remove non-numeric"),
+             "justification" : agent's stated reason,
+             "priority"      : "CRITICAL" | "HIGH" | "MEDIUM" | "LOW",
+             "agent_id"      : agent["agent_id"]
+           }
+
+         IF parsing fails → store raw text,
+                            set cleaning_recommendations[agent_id]
+                            to [{ "raw": agent_response_text }]
+
+         ELSE → update cleaning_recommendations[agent_id]
+                with newly parsed list
+
+         Append to conversation_log:
+           {
+             "round"   : current_round + 1,
+             "agent"   : agent["name"],
+             "type"    : "recommendation",
+             "content" : agent_response_text
+           }
+
+   ── PHASE B: CRITIC REVIEWS EACH AGENT ─────────────────────────────────
+
+   6b. Initialize critic_feedback_this_round = {}
+
+   6c. FOR each specialist agent in
+       [ops_analyst, data_analyst, business_analyst, strategy_lead]:
+
+         Build messages for Critic:
+           [
+             {
+               "role"    : "system",
+               "content" : critic["system_prompt"]
+             },
+             {
+               "role"    : "user",
+               "content" :
+                   shared_context_message
+                   + "\n\n[agent name]'s recommendations this round:\n"
+                   + JSON string of cleaning_recommendations[agent_id]
+                   + "\n\nChallenge each recommendation individually.
+                      Return APPROVED or CHALLENGED for each one.
+                      Be rigorous."
+             }
+           ]
+
+         Call Claude API:
+             model     : "claude-sonnet-4-20250514"
+             max_tokens: 600
+             messages  : messages list above
+
+         IF API call fails:
+             critic_feedback_this_round[agent_id] =
+                 "Critic unavailable this round — all treated as PENDING"
+             continue
+
+         Store response text → critic_response_text
+
+         critic_feedback_this_round[agent_id] = critic_response_text
+
+         Append to conversation_log:
+           {
+             "round"    : current_round + 1,
+             "agent"    : "Critic",
+             "type"     : "critique",
+             "reviewing": agent["name"],
+             "content"  : critic_response_text
+           }
+
+   6d. Set critic_feedback_last_round = critic_feedback_this_round
+       (will be used in next round's agent prompts)
+
+   ── PHASE C: CHECK FOR CONSENSUS ───────────────────────────────────────
+
+   6e. Count approved_count:
+         For each agent's critic_feedback:
+           count occurrences of "APPROVED" in the feedback text
+
+       Count total_count:
+         Sum of all recommendations across all agents this round
+
+       IF total_count > 0
+          AND approved_count / total_count >= 0.80:
+             consensus_reached = True
+             Print: "✓ Consensus reached in round [current_round + 1]"
+
+   6f. current_round += 1
+
+   ── END OF WHILE LOOP ──────────────────────────────────────────────────
+
+--------------------------------------------------------------------------------
+BLOCK 4 — FORCED CONVERGENCE (if MAX_ROUNDS reached without consensus)
+--------------------------------------------------------------------------------
+
+7. IF consensus_reached == False:
+
+      Print: "Max rounds reached. Critic issuing final synthesis..."
+
+      Build messages for Critic forced synthesis:
+        [
+          {
+            "role"    : "system",
+            "content" : critic["system_prompt"]
+          },
+          {
+            "role"    : "user",
+            "content" :
+                shared_context_message
+                + "\n\nFULL DISCUSSION LOG:\n"
+                + JSON string of conversation_log
+                + "\n\nThe discussion has reached its maximum rounds.
+                   You must now produce the FINAL CLEANING PLAN.
+                   Review all recommendations across all agents and rounds.
+                   Output ONLY the actions that are well-justified
+                   and approved. Drop any that were challenged and
+                   never resolved.
+                   Format your response as a JSON list of actions,
+                   each with: column, action_type, method,
+                   justification, priority, source_agent.
+                   Return ONLY valid JSON. No preamble."
+          }
+        ]
+
+      Call Claude API:
+          model     : "claude-sonnet-4-20250514"
+          max_tokens: 1000
+          messages  : messages list above
+
+      Store response → forced_synthesis_text
+
+      Append to conversation_log:
+        {
+          "round"  : "FINAL_SYNTHESIS",
+          "agent"  : "Critic",
+          "type"   : "forced_synthesis",
+          "content": forced_synthesis_text
+        }
+
+      Parse forced_synthesis_text as JSON → final_actions_list
+      IF parsing fails → final_actions_list = []
+                         print: "WARNING: Could not parse forced synthesis.
+                                 Manual review of cleaning log recommended."
+
+--------------------------------------------------------------------------------
+BLOCK 5 — COMPILE FINAL CLEANING PLAN
+--------------------------------------------------------------------------------
+
+8. IF consensus_reached == True:
+      Collect all recommendations from cleaning_recommendations
+      where the Critic's final round feedback contains "APPROVED"
+      → approved_actions_list
+
+      Deduplicate approved_actions_list:
+        IF two actions have the same column AND same action_type:
+          → keep the one with higher priority
+          → merge their justifications into one string
+
+      final_actions_list = deduplicated approved_actions_list
+
+9. Build cleaning_plan dict:
+   cleaning_plan = {
+       "generated_at"  : current timestamp (ISO format),
+       "rounds_taken"  : current_round,
+       "consensus"     : "reached" if consensus_reached else "forced",
+       "total_actions" : len(final_actions_list),
+       "actions"       : final_actions_list
+   }
+
+   Ensure each action in final_actions_list has:
+   {
+       "action_id"     : auto-incremented integer (1, 2, 3...),
+       "column"        : column name,
+       "action_type"   : cleaning action type string,
+       "method"        : specific method string,
+       "justification" : justification string,
+       "priority"      : "CRITICAL" | "HIGH" | "MEDIUM" | "LOW",
+       "source_agent"  : agent_id string
+   }
+
+10. Sort actions list by priority:
+      CRITICAL → HIGH → MEDIUM → LOW
+
+--------------------------------------------------------------------------------
+BLOCK 6 — PRINT SUMMARY & SAVE
+--------------------------------------------------------------------------------
+
+11. Print to terminal:
+    ─────────────────────────────────────────────────────
+    CLEANING STRATEGY — FINAL PLAN
+    ─────────────────────────────────────────────────────
+    Total Actions : [total_actions]
+    Rounds Taken  : [rounds_taken]
+    Consensus     : [Reached in Round X / Forced by Critic]
+    ─────────────────────────────────────────────────────
+    [For each action in order:]
+    [priority] | [column] | [action_type] | [method]
+               → [justification]
+    ─────────────────────────────────────────────────────
+    Cleaning plan saved. Proceeding to execution...
+    ─────────────────────────────────────────────────────
+
+12. Save conversation_log → output/cleaning_discussion_log.json
+13. Save cleaning_plan    → output/cleaning_plan.json
+
+--------------------------------------------------------------------------------
+BLOCK 7 — OUTPUT & HANDOFF
+--------------------------------------------------------------------------------
+
+14. RETURN:
+        cleaning_plan    → passed to Step 5 (Cleaning Executor)
+        conversation_log → saved to file, not passed forward
+
+================================================================================
+OUTPUT
+================================================================================
+
+cleaning_plan (dict / JSON) containing:
+    - generated_at      →  timestamp
+    - rounds_taken      →  how many rounds the discussion ran
+    - consensus         →  "reached" or "forced"
+    - total_actions     →  count of cleaning actions
+    - actions (list)    →  each action contains:
+        action_id, column, action_type, method,
+        justification, priority, source_agent
+
+Saved to : output/cleaning_plan.json
+           output/cleaning_discussion_log.json
+Passed to: Step 5 — Cleaning Executor
+
+================================================================================
+EDGE CASES HANDLED
+================================================================================
+
+  Situation                              How It's Handled
+  ──────────────────────────────────     ────────────────────────────────────
+  Agent returns unparseable response     Raw text stored in log,
+                                         skip to next agent
+  Critic approves nothing in a round    Round completes, agents refine
+                                         in next round
+  All 3 rounds pass with no consensus   Critic forced synthesis takes over
+  Two agents recommend same action      Deduplicated — highest priority kept,
+                                         justifications merged
+  Agent recommends dropping key column  Strategy Lead or Critic will flag it —
+                                         key_columns from context_document
+                                         used as reference
+  API call fails mid-chat               Failure logged, that agent skipped
+                                         for that round, loop continues
+  Critic response is ambiguous          Treated as CHALLENGED — safer than
+                                         assuming approval
+  forced_synthesis JSON unparseable     Empty list returned with warning,
+                                         user advised to review log manually
+
+================================================================================
+END OF STEP 4 ALGORITHM
+================================================================================

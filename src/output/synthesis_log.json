@@ -1,0 +1,100 @@
+[
+  {
+    "analysis_id": 3,
+    "analysis_name": "Subject Difficulty Ranking Analysis",
+    "analysis_type": "hypothesis_test",
+    "method_used": "anova",
+    "columns_used": [
+      "EXAM_SUBJECT",
+      "SCORE"
+    ],
+    "result_value": {
+      "test": "One-way ANOVA",
+      "f_statistic": 125.9394,
+      "p_value": 0.0,
+      "significant": true,
+      "groups": 5
+    },
+    "result_type": "dict",
+    "plain_english": "Our analysis found dramatic performance differences across the 5 GED subject areas, with an F-statistic of 125.94 indicating extremely significant variation in student scores by subject. This reveals clear weak spots in current preparation offerings where targeted interventions could deliver measurable improvements in pass rates. Identifying and addressing these subject-specific gaps represents a data-driven opportunity to capture market share and demonstrate ROI to investors.",
+    "confidence": "HIGH",
+    "tags": [
+      "GED",
+      "subject",
+      "performance"
+    ],
+    "agent_id": "stats_phd",
+    "status": "SUCCESS",
+    "merged_from": [],
+    "relevance_score": 9
+  },
+  {
+    "analysis_id": 7,
+    "analysis_name": "Language Performance Disparity Analysis",
+    "analysis_type": "hypothesis_test",
+    "method_used": "ttest_ind",
+    "columns_used": [
+      "LANGUAGE_CODE",
+      "SCORE"
+    ],
+    "result_value": {
+      "test": "Independent Samples t-test",
+      "group_a": "ENU",
+      "mean_a": 140.8252,
+      "group_b": "ESP",
+      "mean_b": 136.4707,
+      "t_statistic": 4.318,
+      "p_value": 0.0,
+      "significant": true,
+      "n_a": 25650,
+      "n_b": 1538
+    },
+    "result_type": "dict",
+    "plain_english": "Spanish-language test takers score 4.35 points lower on average than English-language test takers (136.47 vs 140.83 points), representing a statistically significant performance gap across 1,538 Spanish-speaking students. This identifies a substantial underserved market segment where specialized Spanish-language preparation programs could both improve educational outcomes and capture new revenue streams. The 1,538 Spanish-speaking test takers represent an immediate addressable market for targeted product development.",
+    "confidence": "HIGH",
+    "tags": [
+      "language",
+      "equity",
+      "market"
+    ],
+    "agent_id": "stats_phd",
+    "status": "SUCCESS",
+    "merged_from": [],
+    "relevance_score": 8
+  },
+  {
+    "analysis_id": 2,
+    "analysis_name": "GED Ready Effectiveness Analysis",
+    "analysis_type": "hypothesis_test",
+    "method_used": "ttest_ind",
+    "columns_used": [
+      "GED_READY",
+      "SCORE",
+      "EXAM_SUBJECT"
+    ],
+    "result_value": {
+      "test": "Independent Samples t-test",
+      "group_a": "MATH",
+      "mean_a": 0.5606,
+      "group_b": "REASONING",
+      "mean_b": 0.5563,
+      "t_statistic": 0.5156,
+      "p_value": 0.6062,
+      "significant": false,
+      "n_a": 7246,
+      "n_b": 7330
+    },
+    "result_type": "dict",
+    "plain_english": "The GED Ready practice test shows nearly identical usage rates between Math and Reasoning subjects at 56.06% and 55.63% respectively, with no statistically significant difference across over 14,000 students. This demonstrates consistent student engagement with practice testing across core subject areas, validating that our preparation tools maintain uniform appeal. The similar usage patterns suggest our marketing and product positioning effectively reaches students regardless of their subject focus.",
+    "confidence": "LOW",
+    "tags": [
+      "test preparation",
+      "engagement",
+      "product"
+    ],
+    "agent_id": "stats_phd",
+    "status": "SUCCESS",
+    "merged_from": [],
+    "relevance_score": 4
+  }
+]

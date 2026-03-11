@@ -1,0 +1,217 @@
+================================================================================
+STEP 2 — DOMAIN INFERENCE AGENT
+AI-Powered Business Data Analysis System
+================================================================================
+
+PURPOSE
+-------
+Take the raw_profile from Step 1 and pass it to a single Claude API call.
+The agent reads the profile, infers everything it can about the data, and
+produces a structured Domain Briefing that is printed to the terminal for
+the user to confirm before any further steps.
+
+This is the FIRST Claude API call in the entire pipeline.
+
+================================================================================
+INPUTS
+================================================================================
+
+raw_profile (dict)  →  received directly from Step 1
+
+================================================================================
+ALGORITHM
+================================================================================
+
+--------------------------------------------------------------------------------
+BLOCK 1 — PREPARE THE AGENT INPUT
+--------------------------------------------------------------------------------
+
+1. From raw_profile extract a condensed version to send to the agent:
+      - file_meta           (full)
+      - sample_rows         (full — first 5 rows)
+      - column_profiles     (full)
+      - data_quality_flags  (full)
+
+2. Serialize this to a clean JSON string → profile_string
+   (This becomes the user message in the API call)
+
+--------------------------------------------------------------------------------
+BLOCK 2 — BUILD THE SYSTEM PROMPT
+--------------------------------------------------------------------------------
+
+3. system_prompt =
+   """
+   You are a senior data analyst with deep experience across multiple business
+   domains including retail, finance, operations, HR, logistics, and marketing.
+
+   You will receive a structured profile of a data file.
+   Your job is to analyze this profile and produce a Domain Briefing.
+
+   Your Domain Briefing MUST follow this exact structure:
+
+   DOMAIN: [one-line inferred business domain]
+   COMPANY_TYPE: [type of company or function this data likely belongs to]
+   DATASET_DESCRIPTION: [2-3 sentences describing what this dataset represents]
+   COLUMN_INTERPRETATIONS:
+     - [column_name]: [one-line plain English interpretation]
+     - ... (one line per column)
+   NOTABLE_OBSERVATIONS:
+     - [any patterns, anomalies, or concerns worth flagging]
+     - ... (as many as relevant)
+
+   Be specific. Do not be generic. Use the actual column names and values.
+   If you are uncertain, say so clearly — do not fabricate.
+   """
+
+--------------------------------------------------------------------------------
+BLOCK 3 — MAKE THE CLAUDE API CALL
+--------------------------------------------------------------------------------
+
+4. Call the Anthropic API:
+      model     : "claude-sonnet-4-20250514"
+      max_tokens: 1000
+      system    : system_prompt
+      messages  : [
+          {
+            "role"    : "user",
+            "content" : "Here is the data profile:\n\n" + profile_string
+          }
+      ]
+
+5. IF API call raises ANY exception:
+      print: "ERROR: Could not reach the Claude API.
+              Check your API key and internet connection."
+      print the actual exception message for debugging
+      EXIT program
+
+6. Extract the response text:
+      domain_briefing_raw = response.content[0].text
+
+--------------------------------------------------------------------------------
+BLOCK 4 — PARSE THE DOMAIN BRIEFING
+--------------------------------------------------------------------------------
+
+7. Parse domain_briefing_raw into a structured dict → domain_briefing:
+      domain_briefing = {
+          "domain"                 : extract text after "DOMAIN:",
+          "company_type"           : extract text after "COMPANY_TYPE:",
+          "dataset_description"    : extract text after "DATASET_DESCRIPTION:",
+          "column_interpretations" : extract all lines under
+                                     "COLUMN_INTERPRETATIONS:"
+                                     as a dict { column_name: interpretation },
+          "notable_observations"   : extract all lines under
+                                     "NOTABLE_OBSERVATIONS:"
+                                     as a list of strings
+      }
+
+8. IF any required field is missing or empty after parsing:
+      store the raw unparsed text as domain_briefing["raw"]
+      continue — do not exit
+      (parsing failure must never block the pipeline)
+
+--------------------------------------------------------------------------------
+BLOCK 5 — PRINT DOMAIN BRIEFING TO TERMINAL
+--------------------------------------------------------------------------------
+
+9. Print to terminal in clean readable format:
+
+    ─────────────────────────────────────────────────────
+    DOMAIN INFERENCE — AGENT ANALYSIS
+    ─────────────────────────────────────────────────────
+    Domain       : [domain]
+    Company Type : [company_type]
+    ─────────────────────────────────────────────────────
+    What this data appears to be:
+    [dataset_description]
+    ─────────────────────────────────────────────────────
+    Column Interpretations:
+      • [column_name] → [interpretation]
+      • [column_name] → [interpretation]
+      ... (one line per column)
+    ─────────────────────────────────────────────────────
+    Notable Observations:
+      ⚑ [observation 1]
+      ⚑ [observation 2]
+      ...
+    ─────────────────────────────────────────────────────
+
+--------------------------------------------------------------------------------
+BLOCK 6 — USER CONFIRMATION GATE
+--------------------------------------------------------------------------------
+
+10. Print: "Does this look correct? (yes / no)"
+    Capture user input → user_confirmation
+
+11. IF user_confirmation == "no":
+        print: "Please describe what is incorrect or missing:"
+        capture user input → user_correction  (free text string)
+
+        Make a SECOND Claude API call:
+            model     : "claude-sonnet-4-20250514"
+            max_tokens: 1000
+            system    : same system_prompt (unchanged)
+            messages  : [
+                {
+                  "role"    : "user",
+                  "content" : "Here is the data profile:\n\n" + profile_string
+                },
+                {
+                  "role"    : "assistant",
+                  "content" : domain_briefing_raw
+                },
+                {
+                  "role"    : "user",
+                  "content" : "The user says this is incorrect: "
+                               + user_correction
+                               + "\nPlease revise your Domain Briefing
+                                  using the same structure."
+                }
+            ]
+
+        Extract revised response → domain_briefing_raw  (overwrite previous)
+        Re-parse                 → domain_briefing       (overwrite previous)
+        Print revised briefing to terminal (same format as Block 5)
+        Print: "Proceeding with revised briefing."
+
+12. IF user_confirmation == "yes":
+        Print: "Great. Proceeding to context questions..."
+
+--------------------------------------------------------------------------------
+BLOCK 7 — OUTPUT & HANDOFF
+--------------------------------------------------------------------------------
+
+13. Save domain_briefing as domain_briefing.json → output folder
+
+14. RETURN:
+        raw_profile      → still needed by all downstream agents
+        domain_briefing  → passed to Step 3 (Contextual Q&A)
+
+================================================================================
+OUTPUT
+================================================================================
+
+domain_briefing (dict / JSON) containing:
+    - domain                   → inferred business domain
+    - company_type             → inferred company or function type
+    - dataset_description      → 2-3 sentence plain English description
+    - column_interpretations   → dict { column_name : interpretation }
+    - notable_observations     → list of flagged observations
+
+Saved to : output/domain_briefing.json
+Passed to: Step 3 — Contextual Q&A
+
+================================================================================
+EDGE CASES HANDLED
+================================================================================
+
+  Situation                          How It's Handled
+  ──────────────────────────────     ──────────────────────────────────────────
+  API call fails                     Hard EXIT with error + exception message
+  Response parsing fails             Raw text stored, pipeline continues
+  User says briefing is wrong        Second API call with correction in context
+  Agent gives vague/generic answer   User can flag it in confirmation gate
+  Column name not interpreted        Captured as empty string, not crashed
+
+================================================================================
+END OF STEP 2 ALGORITHM
+================================================================================

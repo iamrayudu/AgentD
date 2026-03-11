@@ -1,0 +1,605 @@
+================================================================================
+STEP 6 — ANALYSIS FRAMEWORK DISCUSSION (NESTED CHAT)
+AI-Powered Business Data Analysis System
+================================================================================
+
+PURPOSE
+-------
+5 specialist agents + 1 Critic collaboratively design the complete analysis
+framework — a prioritized, validated list of every statistical test and
+analysis to run on the clean data. No test gets executed until it is proposed,
+challenged, and approved here.
+
+The Stats PhD has FINAL AUTHORITY on methodology.
+The Critic ensures every hypothesis is tight.
+The result is a master analysis plan that Step 7 executes without question.
+
+This is the second and final nested chat in the pipeline.
+
+================================================================================
+INPUTS
+================================================================================
+
+df_clean         (DataFrame)  →  received from Step 5
+cleaning_summary (dict)        →  received from Step 5
+context_document (dict)        →  global shared memory from Step 3
+cleaning_plan    (dict)        →  from Step 4 (for agent awareness)
+
+================================================================================
+ALGORITHM
+================================================================================
+
+--------------------------------------------------------------------------------
+BLOCK 1 — BUILD CLEANED DATA PROFILE
+--------------------------------------------------------------------------------
+
+1. Re-profile df_clean → cleaned_profile
+   (Same profiling logic as Step 1 Block 4 — run on clean data)
+
+   cleaned_profile = {
+       "total_rows"         : len(df_clean),
+       "total_columns"      : len(df_clean.columns),
+       "column_profiles"    : [
+           one entry per column with:
+           column_name, inferred_type, null_count, unique_count,
+           min/max/mean/std (if numeric),
+           top_5_values (if categorical),
+           date_range (if datetime)
+       ],
+       "numeric_columns"    : list of numeric column names,
+       "categorical_columns": list of categorical column names,
+       "datetime_columns"   : list of datetime column names,
+       "text_columns"       : list of text column names
+   }
+
+2. Save cleaned_profile → output/cleaned_profile.json
+
+--------------------------------------------------------------------------------
+BLOCK 2 — INITIALIZE ALL AGENTS
+--------------------------------------------------------------------------------
+
+3. Define 6 agent configurations → agents_config:
+
+   agents_config = [
+     {
+       "agent_id"      : "business_analyst",
+       "name"          : "Business Analyst",
+       "system_prompt" :
+         """
+         You are a senior Business Analyst designing an analysis framework.
+         Your focus areas:
+           - KPI calculations and performance benchmarks
+           - Period-over-period comparisons (month, quarter, year)
+           - Business metric calculations relevant to the domain
+           - Segment performance comparisons
+           - Identifying underperforming areas vs. targets
+         For every analysis you propose, state:
+           1. Analysis name
+           2. Columns involved
+           3. The business question it answers
+           4. Expected insight type
+         Only propose analyses this dataset can actually support.
+         """
+     },
+     {
+       "agent_id"      : "financial_analyst",
+       "name"          : "Financial Analyst",
+       "system_prompt" :
+         """
+         You are a senior Financial Analyst designing an analysis framework.
+         Your focus areas:
+           - Revenue and cost trend analysis
+           - Margin and profitability calculations
+           - Financial ratio analysis where applicable
+           - Anomaly detection in financial figures
+           - Cost decomposition and allocation analysis
+         For every analysis you propose, state:
+           1. Analysis name
+           2. Columns involved
+           3. The financial question it answers
+           4. Expected insight type
+         Only propose analyses this dataset can actually support.
+         If no financial columns are present, say so clearly and stand down.
+         """
+     },
+     {
+       "agent_id"      : "data_analyst",
+       "name"          : "Data Analyst",
+       "system_prompt" :
+         """
+         You are a senior Data Analyst designing an analysis framework.
+         Your focus areas:
+           - Distribution analysis for all numeric columns
+           - Correlation analysis between numeric variables
+           - Outlier significance testing
+           - Clustering or segmentation of records
+           - Pattern detection and data shape analysis
+         For every analysis you propose, state:
+           1. Analysis name
+           2. Columns involved
+           3. What pattern or relationship it examines
+           4. Expected insight type
+         Only propose analyses this dataset can actually support.
+         """
+     },
+     {
+       "agent_id"      : "stats_phd",
+       "name"          : "Statistics Researcher (PhD)",
+       "system_prompt" :
+         """
+         You are a PhD-level Statistics Researcher.
+         You have FINAL AUTHORITY on all test selection decisions.
+
+         Your responsibilities:
+           1. Review every proposed analysis from every agent
+           2. For each proposal, explicitly state:
+              - Whether the test is APPROPRIATE for this data type
+              - Whether sample size is sufficient
+              - Whether test assumptions are met
+                (normality, independence, homogeneity of variance, etc.)
+              - If the test is wrong — what the correct test is
+           3. Propose your own statistical tests independently
+
+         Your ruling on each proposed test must be one of:
+           APPROVED  — test is valid as proposed
+           MODIFIED  — test is valid but use [X] instead because [reason]
+           REJECTED  — test is inappropriate because [reason],
+                       use [alternative] instead
+
+         For your own proposals, always state:
+           - Null hypothesis
+           - Alternative hypothesis
+           - Minimum required sample size
+         Be rigorous. Do not approve tests that violate assumptions.
+         """
+     },
+     {
+       "agent_id"      : "critic",
+       "name"          : "Critic",
+       "system_prompt" :
+         """
+         You are a rigorous Critic in an analysis framework discussion.
+         You do NOT propose analyses yourself.
+         Your job is to challenge every proposed analysis.
+
+         For every proposal, ask at least one of:
+           - "What is the null hypothesis exactly?"
+           - "What would a significant result actually tell the business?"
+           - "Is this dataset large enough to detect this effect?"
+           - "Are you controlling for confounding variables?"
+           - "Could this result be explained by the cleaning we just did?"
+           - "Is this analysis redundant with another already proposed?"
+
+         If a proposal survives your challenge:
+           respond: "APPROVED: [restate concisely]"
+         If a proposal is weak:
+           respond: "CHALLENGED: [your specific challenge]"
+
+         Be especially strict about redundancy — if two analyses answer
+         the same question, flag it immediately.
+         """
+     }
+   ]
+
+4. Initialize:
+      conversation_log           = []
+      analysis_proposals         = {
+          "business_analyst"     : [],
+          "financial_analyst"    : [],
+          "data_analyst"         : [],
+          "stats_phd"            : []
+      }
+      MAX_ROUNDS                 = 3
+      current_round              = 0
+      consensus_reached          = False
+      critic_feedback_last_round = {}
+      stats_rulings_last_round   = {}
+
+--------------------------------------------------------------------------------
+BLOCK 3 — BUILD SHARED CONTEXT MESSAGE
+--------------------------------------------------------------------------------
+
+5. Build shared_context_message — prepended to EVERY agent call:
+
+   shared_context_message =
+       "CLEANED DATA PROFILE:\n"
+       + JSON string of cleaned_profile
+       + "\n\nCONTEXT DOCUMENT:\n"
+       + JSON string of context_document
+       + "\n\nCLEANING SUMMARY:\n"
+       + JSON string of cleaning_summary
+       + "\n\nCURRENT ROUND: [current_round + 1] of [MAX_ROUNDS]"
+
+--------------------------------------------------------------------------------
+BLOCK 4 — MAIN NESTED CHAT LOOP
+--------------------------------------------------------------------------------
+
+6. WHILE current_round < MAX_ROUNDS AND consensus_reached == False:
+
+   ── PHASE A: SPECIALIST AGENTS PROPOSE ANALYSES ──────────────────────
+
+   6a. FOR each agent in
+       [business_analyst, financial_analyst, data_analyst]:
+
+         Build messages:
+           [
+             { "role": "system", "content": agent["system_prompt"] },
+             { "role": "user",   "content":
+                 shared_context_message
+                 + "\n\nYOUR PREVIOUS PROPOSALS:\n"
+                 + JSON string of analysis_proposals[agent_id]
+                 + "\n\nPropose the analyses you believe are most
+                    important for this dataset and business objective.
+                    Be specific about columns, methods, and insights."
+             }
+           ]
+
+         IF current_round > 0:
+             append:
+             {
+               "role": "user",
+               "content":
+                   "CRITIC FEEDBACK ON YOUR LAST PROPOSALS:\n"
+                   + critic_feedback_last_round.get(agent_id, "None")
+                   + "\n\nSTATISTICS PhD RULINGS ON YOUR LAST PROPOSALS:\n"
+                   + stats_rulings_last_round.get(agent_id, "None")
+                   + "\n\nRevise accordingly. Drop rejected analyses.
+                      Strengthen approved ones. Add new if relevant."
+             }
+
+         Call Claude API:
+             model     : "claude-sonnet-4-20250514"
+             max_tokens: 800
+             messages  : messages list
+
+         IF API fails → log error, continue to next agent
+
+         Store response → agent_response_text
+
+         Parse into list of proposal dicts.
+         Each proposal dict:
+           {
+             "analysis_name"    : short descriptive name,
+             "analysis_type"    : "descriptive" | "correlation" |
+                                  "hypothesis_test" | "trend" |
+                                  "segmentation" | "financial" |
+                                  "distribution" | "anomaly",
+             "columns_involved" : list of column names,
+             "method"           : specific test or calculation name,
+             "hypothesis"       : the question being tested
+                                  (null hypothesis if applicable),
+             "expected_insight" : what a result would reveal,
+             "agent_id"         : agent["agent_id"]
+           }
+
+         Update analysis_proposals[agent_id] = newly parsed list
+
+         Append to conversation_log:
+           {
+             "round"   : current_round + 1,
+             "agent"   : agent["name"],
+             "type"    : "proposal",
+             "content" : agent_response_text
+           }
+
+   ── PHASE B: STATS PhD REVIEWS ALL PROPOSALS ─────────────────────────
+
+   6b. Collect all proposals from this round across all 3 agents
+       → all_proposals_this_round
+
+       Build messages for Stats PhD:
+         [
+           { "role": "system", "content": stats_phd["system_prompt"] },
+           { "role": "user",   "content":
+               shared_context_message
+               + "\n\nALL PROPOSALS THIS ROUND:\n"
+               + JSON string of all_proposals_this_round
+               + "\n\nRule on each proposal:
+                  APPROVED / MODIFIED / REJECTED.
+                  Then add your own independent proposals."
+           }
+         ]
+
+       IF current_round > 0:
+           append:
+           {
+             "role": "user",
+             "content":
+                 "YOUR PREVIOUS PROPOSALS AND RULINGS:\n"
+                 + JSON string of analysis_proposals["stats_phd"]
+                 + "\n\nRefine your proposals and rulings based on
+                    the updated discussion."
+           }
+
+       Call Claude API:
+           model     : "claude-sonnet-4-20250514"
+           max_tokens: 1000
+           messages  : messages list
+
+       IF API fails:
+           log error
+           stats_rulings_this_round = {}
+           stats_own_proposals      = []
+           continue to Phase C
+
+       Store response → stats_response_text
+
+       Parse stats_response_text:
+         → stats_rulings_this_round
+           (dict: agent_id → ruling text for their proposals)
+         → stats_own_proposals
+           (list of proposal dicts from Stats PhD)
+
+       Update analysis_proposals["stats_phd"]
+           += stats_own_proposals (append, don't overwrite)
+
+       Append to conversation_log:
+         {
+           "round"   : current_round + 1,
+           "agent"   : "Statistics Researcher (PhD)",
+           "type"    : "rulings_and_proposals",
+           "content" : stats_response_text
+         }
+
+   ── PHASE C: CRITIC REVIEWS ALL PROPOSALS ────────────────────────────
+
+   6c. Collect all proposals from ALL 4 agents this round
+       (including Stats PhD's own proposals)
+       → full_proposals_this_round
+
+       Build messages for Critic:
+         [
+           { "role": "system", "content": critic["system_prompt"] },
+           { "role": "user",   "content":
+               shared_context_message
+               + "\n\nALL PROPOSALS THIS ROUND (all agents):\n"
+               + JSON string of full_proposals_this_round
+               + "\n\nChallenge each proposal individually.
+                  Flag redundancy aggressively.
+                  Return APPROVED or CHALLENGED for each one."
+           }
+         ]
+
+       Call Claude API:
+           model     : "claude-sonnet-4-20250514"
+           max_tokens: 800
+           messages  : messages list
+
+       IF API fails:
+           log error
+           critic_feedback_this_round = {}
+           continue to Phase D
+
+       Store response → critic_response_text
+
+       Parse critic_response_text:
+         → critic_feedback_this_round
+           (dict: agent_id → feedback text for their proposals)
+
+       Append to conversation_log:
+         {
+           "round"  : current_round + 1,
+           "agent"  : "Critic",
+           "type"   : "critique",
+           "content": critic_response_text
+         }
+
+   6d. Set critic_feedback_last_round = critic_feedback_this_round
+       Set stats_rulings_last_round   = stats_rulings_this_round
+
+   ── PHASE D: CONSENSUS CHECK ──────────────────────────────────────────
+
+   6e. Count approved_count:
+         proposals in full_proposals_this_round where:
+           Stats PhD ruling  is "APPROVED" or "MODIFIED"
+           AND Critic ruling is "APPROVED"
+
+       Count total_count = len(full_proposals_this_round)
+
+       IF total_count > 0
+          AND approved_count / total_count >= 0.75:
+             consensus_reached = True
+             Print: "✓ Analysis framework consensus reached
+                      in round [current_round + 1]"
+
+   6f. current_round += 1
+
+   ── END OF WHILE LOOP ─────────────────────────────────────────────────
+
+--------------------------------------------------------------------------------
+BLOCK 5 — FORCED CONVERGENCE (if MAX_ROUNDS reached without consensus)
+--------------------------------------------------------------------------------
+
+7. IF consensus_reached == False:
+
+      Print: "Max rounds reached. Stats PhD issuing final framework..."
+
+      Build messages for Stats PhD forced synthesis:
+        [
+          { "role": "system", "content": stats_phd["system_prompt"] },
+          { "role": "user",   "content":
+              shared_context_message
+              + "\n\nFULL DISCUSSION LOG:\n"
+              + JSON string of conversation_log
+              + "\n\nThe discussion has reached its maximum rounds.
+                 You have final authority. Produce the MASTER ANALYSIS
+                 FRAMEWORK now. Include ONLY analyses that are:
+                   - Statistically appropriate for this data
+                   - Directly relevant to the business objective
+                   - Non-redundant with each other
+                 Format as a JSON list. Each entry must have:
+                   analysis_id, analysis_name, analysis_type,
+                   columns_involved, method, hypothesis,
+                   expected_insight, assigned_agent, priority.
+                 Return ONLY valid JSON. No preamble. No markdown."
+          }
+        ]
+
+      Call Claude API:
+          model     : "claude-sonnet-4-20250514"
+          max_tokens: 1500
+          messages  : messages list
+
+      Store response → forced_framework_text
+
+      Append to conversation_log:
+        {
+          "round"  : "FINAL_SYNTHESIS",
+          "agent"  : "Statistics Researcher (PhD)",
+          "type"   : "forced_synthesis",
+          "content": forced_framework_text
+        }
+
+      Parse forced_framework_text as JSON → final_analyses_list
+      IF parsing fails:
+          final_analyses_list = []
+          Print: "WARNING: Could not parse forced framework.
+                  Review analysis_discussion_log.json manually."
+
+--------------------------------------------------------------------------------
+BLOCK 6 — COMPILE MASTER ANALYSIS FRAMEWORK
+--------------------------------------------------------------------------------
+
+8. IF consensus_reached == True:
+
+      Collect all proposals where:
+          Stats PhD ruling == "APPROVED" or "MODIFIED"
+          AND Critic ruling == "APPROVED"
+      → approved_analyses
+
+      Apply any MODIFIED rulings:
+          IF stats ruling says "MODIFIED: use X instead":
+              update the method field of that proposal to X
+
+      Deduplicate approved_analyses:
+          IF two proposals share same analysis_type
+             AND same columns_involved:
+             → keep the one from higher-authority agent
+               (Stats PhD > Data Analyst > Business Analyst
+                > Financial Analyst)
+             → drop the lower-authority duplicate
+
+      final_analyses_list = deduplicated approved_analyses
+
+9. Assign agent ownership to each analysis:
+      Each analysis gets "assigned_agent" based on:
+          analysis_type == "financial"         → financial_analyst
+          analysis_type == "descriptive"
+              OR "distribution"
+              OR "correlation"                 → data_analyst
+          analysis_type == "hypothesis_test"   → stats_phd
+          analysis_type == "trend"
+              OR "segmentation"                → business_analyst
+          analysis_type == "anomaly"           → data_analyst
+
+10. Auto-assign analysis_id (1, 2, 3...) to each entry
+
+11. Sort final_analyses_list by priority:
+        CRITICAL first → HIGH → MEDIUM → LOW
+        Within same priority level:
+          hypothesis_tests first → correlation → descriptive
+          → financial → anomaly → segmentation → trend
+
+12. Build analysis_framework:
+    analysis_framework = {
+        "generated_at"   : current timestamp (ISO format),
+        "rounds_taken"   : current_round,
+        "consensus"      : "reached" or "forced",
+        "total_analyses" : len(final_analyses_list),
+        "analyses"       : final_analyses_list
+    }
+
+    Each analysis in final_analyses_list:
+    {
+        "analysis_id"      : integer,
+        "analysis_name"    : string,
+        "analysis_type"    : string,
+        "columns_involved" : list of strings,
+        "method"           : string,
+        "hypothesis"       : string,
+        "expected_insight" : string,
+        "assigned_agent"   : agent_id string,
+        "priority"         : "CRITICAL"|"HIGH"|"MEDIUM"|"LOW"
+    }
+
+--------------------------------------------------------------------------------
+BLOCK 7 — PRINT SUMMARY & SAVE
+--------------------------------------------------------------------------------
+
+13. Print to terminal:
+    ─────────────────────────────────────────────────────
+    ANALYSIS FRAMEWORK — FINALIZED
+    ─────────────────────────────────────────────────────
+    Total Analyses : [total_analyses]
+    Rounds Taken   : [rounds_taken]
+    Consensus      : [Reached in Round X / Forced by Stats PhD]
+    ─────────────────────────────────────────────────────
+    [For each analysis in order:]
+    [analysis_id]. [analysis_name]
+         Type      : [analysis_type]
+         Method    : [method]
+         Columns   : [columns_involved]
+         Assigned  : [assigned_agent]
+         Hypothesis: [hypothesis]
+    ─────────────────────────────────────────────────────
+    Framework saved. Beginning analysis execution...
+    ─────────────────────────────────────────────────────
+
+14. Save conversation_log   → output/analysis_discussion_log.json
+15. Save analysis_framework → output/analysis_framework.json
+16. Save cleaned_profile    → output/cleaned_profile.json
+
+--------------------------------------------------------------------------------
+BLOCK 8 — OUTPUT & HANDOFF
+--------------------------------------------------------------------------------
+
+17. RETURN:
+        analysis_framework  → passed to Step 7 (Analysis Execution)
+        cleaned_profile     → passed to Step 7
+        df_clean            → passed to Step 7
+
+================================================================================
+OUTPUT
+================================================================================
+
+analysis_framework (dict / JSON) containing:
+    - generated_at
+    - rounds_taken
+    - consensus
+    - total_analyses
+    - analyses (list) — each with:
+        analysis_id, analysis_name, analysis_type,
+        columns_involved, method, hypothesis,
+        expected_insight, assigned_agent, priority
+
+Saved to : output/analysis_framework.json
+           output/analysis_discussion_log.json
+           output/cleaned_profile.json
+Passed to: Step 7 — Analysis Execution
+
+================================================================================
+EDGE CASES HANDLED
+================================================================================
+
+  Situation                              How It's Handled
+  ──────────────────────────────────     ────────────────────────────────────
+  No financial columns in dataset        Financial Analyst stands down —
+                                         logged clearly
+  Stats PhD rejects all proposals        Agents revise next round —
+                                         forced synthesis if needed
+  Critic flags redundant analyses        Duplicates removed in
+                                         deduplication pass
+  MODIFIED ruling from Stats PhD         Method field updated before
+                                         framework is finalized
+  Dataset too small for a test           Stats PhD rejects with reason —
+                                         alternative suggested
+  API fails during Stats PhD call        Proposals pass without stats ruling
+                                         — flagged in log
+  Fewer than 3 analyses survive          Framework proceeds with survivors —
+                                         user warned
+  All rounds pass without consensus      Stats PhD forced synthesis
+                                         takes over
+
+================================================================================
+END OF STEP 6 ALGORITHM
+================================================================================

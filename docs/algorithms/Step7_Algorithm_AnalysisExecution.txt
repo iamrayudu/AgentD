@@ -1,0 +1,549 @@
+================================================================================
+STEP 7 — EXECUTION OF ALL ANALYSES
+AI-Powered Business Data Analysis System
+================================================================================
+
+PURPOSE
+-------
+Every analysis in the analysis_framework gets executed here.
+Each agent runs their assigned tests on df_clean.
+Results are captured in a strict, structured format.
+
+No interpretation yet — this step only EXECUTES and RECORDS.
+Interpretation happens in Step 8.
+Every result must be complete, traceable, and stored.
+
+================================================================================
+INPUTS
+================================================================================
+
+df_clean            (DataFrame)  →  received from Step 5
+analysis_framework  (dict)        →  received from Step 6
+cleaned_profile     (dict)        →  received from Step 6
+context_document    (dict)        →  global shared memory from Step 3
+
+================================================================================
+ALGORITHM
+================================================================================
+
+--------------------------------------------------------------------------------
+BLOCK 1 — SETUP & EXECUTION REGISTRY
+--------------------------------------------------------------------------------
+
+1. Load analyses list from analysis_framework["analyses"]
+   → analyses_to_run  (already sorted by priority from Step 6)
+
+2. Initialize raw_results      = []
+   (Every completed analysis result gets appended here)
+
+3. Initialize execution_errors = []
+   (Every failed analysis gets logged here separately)
+
+4. Group analyses by assigned_agent → agent_queues:
+   agent_queues = {
+       "business_analyst"  : [ analyses assigned to this agent ],
+       "financial_analyst" : [ analyses assigned to this agent ],
+       "data_analyst"      : [ analyses assigned to this agent ],
+       "stats_phd"         : [ analyses assigned to this agent ]
+   }
+
+5. Import all required Python libraries:
+      import pandas, numpy, json
+      from datetime import date
+      from scipy.stats import (
+          ttest_ind, ttest_1samp, mannwhitneyu,
+          chi2_contingency, f_oneway, shapiro,
+          pearsonr, spearmanr, ks_2samp
+      )
+      try:
+          from sklearn.preprocessing import StandardScaler
+          sklearn_available = True
+      except ImportError:
+          sklearn_available = False
+          log: "sklearn not available — analyses requiring it will be skipped"
+
+--------------------------------------------------------------------------------
+BLOCK 2 — BUILD AGENT EXECUTION PROMPT TEMPLATE
+--------------------------------------------------------------------------------
+
+6. Build execution_system_prompt (same template used for all agents,
+   agent name substituted per call):
+
+   """
+   You are [agent_name]. You are executing pre-approved analyses
+   on a cleaned dataset.
+
+   For each analysis assigned to you:
+     1. State the analysis you are running
+     2. Execute it using the data provided
+     3. Report the exact numeric result
+     4. Write one sentence describing what the result means
+        in plain business English
+
+   You MUST return your results as a JSON list.
+   Each result entry must have EXACTLY these fields:
+     analysis_id, analysis_name, method_used,
+     columns_used, result_value, result_type,
+     plain_english, confidence, agent_id
+
+   Return ONLY valid JSON. No preamble. No markdown.
+   """
+
+--------------------------------------------------------------------------------
+BLOCK 3 — EXECUTE PYTHON-SIDE STATISTICAL TESTS
+--------------------------------------------------------------------------------
+
+7. Run ALL computable tests directly in Python FIRST.
+   Statistical accuracy requires Python computation —
+   agents interpret numbers, Python produces them.
+
+   FOR each analysis in analyses_to_run:
+
+      analysis_id   = analysis["analysis_id"]
+      analysis_type = analysis["analysis_type"]
+      method        = analysis["method"]
+      columns       = analysis["columns_involved"]
+      assigned      = analysis["assigned_agent"]
+
+      Wrap EVERY block in try/except:
+        ON exception:
+          append to execution_errors:
+            { analysis_id, analysis_name, error: str(exception) }
+          continue to next analysis
+
+   ── analysis_type == "descriptive" ──────────────────────────────────
+
+      FOR each column in columns:
+          IF column is numeric:
+              result = {
+                  "mean"     : df_clean[column].mean(),
+                  "median"   : df_clean[column].median(),
+                  "std"      : df_clean[column].std(),
+                  "min"      : df_clean[column].min(),
+                  "max"      : df_clean[column].max(),
+                  "skewness" : df_clean[column].skew(),
+                  "kurtosis" : df_clean[column].kurt(),
+                  "q25"      : df_clean[column].quantile(0.25),
+                  "q75"      : df_clean[column].quantile(0.75)
+              }
+              Round all values to 4 decimal places
+
+   ── analysis_type == "distribution" ─────────────────────────────────
+
+      FOR each column in columns:
+          IF column is numeric AND df_clean[column].dropna() >= 3 rows:
+              sample_size = min(5000, len(df_clean[column].dropna()))
+              stat, p_value = shapiro(
+                  df_clean[column].dropna().sample(sample_size,
+                                                   random_state=42)
+              )
+              result = {
+                  "test"      : "Shapiro-Wilk normality test",
+                  "statistic" : round(stat, 4),
+                  "p_value"   : round(p_value, 4),
+                  "is_normal" : True if p_value > 0.05 else False
+              }
+          ELSE:
+              log as FAILED: "Insufficient data for normality test"
+              continue
+
+   ── analysis_type == "correlation" ──────────────────────────────────
+
+      IF len(columns) == 2 (pairwise):
+          IF both columns numeric:
+              Check normality of both columns (use p_value > 0.05):
+              IF both normal:
+                  stat, p_value = pearsonr(
+                      df_clean[columns[0]].dropna(),
+                      df_clean[columns[1]].dropna()
+                  )
+                  method_used = "Pearson correlation"
+              ELSE:
+                  stat, p_value = spearmanr(
+                      df_clean[columns[0]].dropna(),
+                      df_clean[columns[1]].dropna()
+                  )
+                  method_used = "Spearman correlation"
+
+              classify_correlation(stat):
+                  |r| >= 0.7  → "strong"
+                  |r| >= 0.4  → "moderate"
+                  |r| >= 0.2  → "weak"
+                  else        → "negligible"
+
+              result = {
+                  "method"        : method_used,
+                  "correlation_r" : round(stat, 4),
+                  "p_value"       : round(p_value, 4),
+                  "significant"   : True if p_value < 0.05 else False,
+                  "strength"      : classify_correlation(stat)
+              }
+
+      IF len(columns) > 2 OR columns == "all" (full matrix):
+          numeric_cols = cleaned_profile["numeric_columns"]
+          corr_matrix  = df_clean[numeric_cols].corr().round(4)
+
+          Extract top_5_pairs:
+              unstack corr_matrix → series
+              drop self-correlations (where col_a == col_b)
+              drop duplicates (keep upper triangle only)
+              sort by absolute value descending
+              take top 5
+
+          result = {
+              "method"    : "Pearson correlation matrix",
+              "matrix"    : corr_matrix.to_dict(),
+              "top_pairs" : top_5_pairs as list of dicts
+                            { col_a, col_b, r_value, strength }
+          }
+
+   ── analysis_type == "hypothesis_test" ──────────────────────────────
+
+      Determine specific test from method field:
+
+      IF method == "ttest_ind":
+          group_col   = columns[0]  (categorical)
+          value_col   = columns[1]  (numeric)
+          groups      = df_clean[group_col].dropna().unique()[:2]
+          group_a     = df_clean[df_clean[group_col]==groups[0]]
+                          [value_col].dropna()
+          group_b     = df_clean[df_clean[group_col]==groups[1]]
+                          [value_col].dropna()
+          stat, p_val = ttest_ind(group_a, group_b)
+          result = {
+              "test"        : "Independent Samples t-test",
+              "group_a"     : str(groups[0]),
+              "group_b"     : str(groups[1]),
+              "mean_a"      : round(float(group_a.mean()), 4),
+              "mean_b"      : round(float(group_b.mean()), 4),
+              "t_statistic" : round(float(stat), 4),
+              "p_value"     : round(float(p_val), 4),
+              "significant" : True if p_val < 0.05 else False
+          }
+
+      IF method == "mannwhitney":
+          stat, p_val = mannwhitneyu(group_a, group_b,
+                                      alternative="two-sided")
+          result = {
+              "test"        : "Mann-Whitney U test",
+              "u_statistic" : round(float(stat), 4),
+              "p_value"     : round(float(p_val), 4),
+              "significant" : True if p_val < 0.05 else False
+          }
+
+      IF method == "chi2":
+          col_a = columns[0]  (categorical)
+          col_b = columns[1]  (categorical)
+          contingency_table = pandas.crosstab(
+              df_clean[col_a], df_clean[col_b]
+          )
+          IF contingency_table.values.min() < 5:
+              log warning: "Expected frequency < 5 — chi2 may be unreliable"
+          chi2, p_val, dof, expected = chi2_contingency(contingency_table)
+          result = {
+              "test"        : "Chi-square test of independence",
+              "chi2"        : round(float(chi2), 4),
+              "p_value"     : round(float(p_val), 4),
+              "dof"         : int(dof),
+              "significant" : True if p_val < 0.05 else False
+          }
+
+      IF method == "anova":
+          group_col = columns[0]
+          value_col = columns[1]
+          groups    = [
+              df_clean[df_clean[group_col]==g][value_col].dropna()
+              for g in df_clean[group_col].unique()
+              if len(df_clean[df_clean[group_col]==g]) >= 2
+          ]
+          IF len(groups) < 2:
+              log as FAILED: "Need at least 2 groups for ANOVA"
+              continue
+          stat, p_val = f_oneway(*groups)
+          result = {
+              "test"        : "One-way ANOVA",
+              "f_statistic" : round(float(stat), 4),
+              "p_value"     : round(float(p_val), 4),
+              "significant" : True if p_val < 0.05 else False,
+              "groups"      : int(df_clean[group_col].nunique())
+          }
+
+   ── analysis_type == "trend" ────────────────────────────────────────
+
+      datetime_col = first datetime column found in columns
+      value_col    = first numeric column found in columns
+
+      IF datetime_col not in df_clean.columns:
+          log as FAILED: "No datetime column available for trend analysis"
+          continue
+
+      df_trend = df_clean[[datetime_col, value_col]].dropna()
+      df_trend = df_trend.sort_values(datetime_col)
+      df_trend["period"] = df_trend[datetime_col].dt.to_period("M")
+      monthly = df_trend.groupby("period")[value_col].mean().reset_index()
+      monthly["period"] = monthly["period"].astype(str)
+
+      IF len(monthly) < 3:
+          log as FAILED: "Insufficient time periods for trend analysis"
+          continue
+
+      x_numeric = numpy.arange(len(monthly))
+      y_values  = monthly[value_col].values
+      slope, intercept = numpy.polyfit(x_numeric, y_values, 1)
+
+      start_val = float(monthly[value_col].iloc[0])
+      end_val   = float(monthly[value_col].iloc[-1])
+      change_pct = round((end_val - start_val) / start_val * 100, 2) \
+                   if start_val != 0 else 0
+
+      result = {
+          "periods_analyzed"  : int(len(monthly)),
+          "start_value"       : round(start_val, 4),
+          "end_value"         : round(end_val, 4),
+          "overall_change_pct": change_pct,
+          "trend_direction"   : "upward" if slope > 0 else "downward",
+          "slope"             : round(float(slope), 6),
+          "monthly_averages"  : monthly.to_dict(orient="records")
+      }
+
+   ── analysis_type == "segmentation" ─────────────────────────────────
+
+      group_col  = first categorical column in columns
+      value_cols = [c for c in columns
+                    if c in cleaned_profile["numeric_columns"]]
+
+      IF df_clean[group_col].nunique() > 20:
+          top_20_vals = df_clean[group_col].value_counts().head(20).index
+          df_seg      = df_clean[df_clean[group_col].isin(top_20_vals)]
+          log: "High cardinality column — limited to top 20 segments"
+      ELSE:
+          df_seg = df_clean
+
+      segment_summary = df_seg.groupby(group_col)[value_cols] \
+                              .agg(["mean","median","count","std"]) \
+                              .round(4)
+
+      result = {
+          "segments"         : int(df_seg[group_col].nunique()),
+          "segment_summary"  : segment_summary.to_dict(),
+          "largest_segment"  : str(df_clean[group_col]
+                                  .value_counts().index[0]),
+          "smallest_segment" : str(df_clean[group_col]
+                                  .value_counts().index[-1])
+      }
+
+   ── analysis_type == "financial" ────────────────────────────────────
+
+      computed_metrics = {}
+      rev_col  = next((c for c in columns if "revenue" in c.lower()
+                       or "sales" in c.lower()), None)
+      cost_col = next((c for c in columns if "cost" in c.lower()
+                       or "expense" in c.lower()), None)
+
+      IF rev_col:
+          computed_metrics["total_revenue"] = float(
+              df_clean[rev_col].sum())
+          computed_metrics["avg_revenue"]   = float(
+              df_clean[rev_col].mean())
+          computed_metrics["revenue_std"]   = float(
+              df_clean[rev_col].std())
+
+      IF cost_col:
+          computed_metrics["total_cost"]    = float(
+              df_clean[cost_col].sum())
+
+      IF rev_col and cost_col:
+          total_rev  = computed_metrics["total_revenue"]
+          total_cost = computed_metrics["total_cost"]
+          computed_metrics["gross_margin"]  = total_rev - total_cost
+          computed_metrics["margin_pct"]    = round(
+              (total_rev - total_cost) / total_rev * 100, 2) \
+              if total_rev != 0 else 0
+
+      IF not computed_metrics:
+          log as FAILED: "No revenue or cost columns found"
+          continue
+
+      result = computed_metrics
+
+   ── analysis_type == "anomaly" ──────────────────────────────────────
+
+      FOR each column in columns:
+          IF column not in cleaned_profile["numeric_columns"]:
+              continue
+
+          Q1          = df_clean[column].quantile(0.25)
+          Q3          = df_clean[column].quantile(0.75)
+          IQR         = Q3 - Q1
+          lower_bound = Q1 - 1.5 * IQR
+          upper_bound = Q3 + 1.5 * IQR
+
+          anomaly_mask = (
+              (df_clean[column] < lower_bound) |
+              (df_clean[column] > upper_bound)
+          )
+          anomalies = df_clean[anomaly_mask]
+
+          result = {
+              "column"          : column,
+              "anomaly_count"   : int(len(anomalies)),
+              "anomaly_pct"     : round(
+                  len(anomalies) / len(df_clean) * 100, 2),
+              "lower_bound"     : round(float(lower_bound), 4),
+              "upper_bound"     : round(float(upper_bound), 4),
+              "anomaly_indices" : anomalies.index.tolist()[:20]
+          }
+
+   ── AFTER EACH ANALYSIS — BUILD & APPEND RESULT ENTRY ───────────────
+
+      Append to raw_results:
+      {
+          "analysis_id"   : analysis_id,
+          "analysis_name" : analysis["analysis_name"],
+          "analysis_type" : analysis_type,
+          "method_used"   : method (or actual method used if switched),
+          "columns_used"  : columns,
+          "result_value"  : result dict from above,
+          "result_type"   : "numeric" | "dict" | "matrix",
+          "plain_english" : ""   (filled in Block 4),
+          "confidence"    : ""   (filled in Step 8),
+          "agent_id"      : assigned,
+          "status"        : "SUCCESS"
+      }
+
+--------------------------------------------------------------------------------
+BLOCK 4 — AGENT INTERPRETATION PASS
+--------------------------------------------------------------------------------
+
+8. Agents do NOT recompute — they only interpret pre-computed numbers.
+
+   FOR each agent_id in [business_analyst, financial_analyst,
+                          data_analyst, stats_phd]:
+
+       agent_results = [
+           r for r in raw_results
+           if r["agent_id"] == agent_id
+           and r["status"] == "SUCCESS"
+       ]
+
+       IF agent_results is empty → skip this agent
+
+       Build messages:
+         [
+           {
+             "role"    : "system",
+             "content" : execution_system_prompt
+                         (with agent name substituted)
+           },
+           {
+             "role"    : "user",
+             "content" :
+                 "CONTEXT DOCUMENT:\n"
+                 + JSON string of context_document
+                 + "\n\nYour pre-computed analysis results:\n"
+                 + JSON string of agent_results
+                 + "\n\nFor each result, write ONE clear sentence
+                    explaining what the number means for the business.
+                    Reference the business_objective where relevant.
+                    Return ONLY a JSON list.
+                    Each entry: { analysis_id, plain_english }"
+           }
+         ]
+
+       Call Claude API:
+           model     : "claude-sonnet-4-20250514"
+           max_tokens: 1000
+           messages  : messages list
+
+       IF API fails:
+           FOR each result in agent_results:
+               raw_results[entry]["plain_english"] =
+                   "Interpretation unavailable."
+           continue
+
+       Parse response as JSON → interpretations list
+       Each entry: { "analysis_id": int, "plain_english": string }
+
+       FOR each entry in interpretations:
+           Find matching result in raw_results by analysis_id
+           Update raw_results[match]["plain_english"]
+               = entry["plain_english"]
+
+--------------------------------------------------------------------------------
+BLOCK 5 — PRINT EXECUTION SUMMARY TO TERMINAL
+--------------------------------------------------------------------------------
+
+9. Print to terminal:
+    ─────────────────────────────────────────────────────
+    ANALYSIS EXECUTION — COMPLETE
+    ─────────────────────────────────────────────────────
+    Total Analyses Planned  : [len(analyses_to_run)]
+    Successfully Executed   : [count where status == "SUCCESS"]
+    Failed                  : [count where status == "FAILED"]
+    ─────────────────────────────────────────────────────
+    [For each result:]
+    ✓ [analysis_id]. [analysis_name]  ([assigned_agent])
+      → [plain_english]
+    ─────────────────────────────────────────────────────
+    Raw results saved. Proceeding to insight synthesis...
+    ─────────────────────────────────────────────────────
+
+10. IF len(execution_errors) > 0:
+        Print: "⚠ [n] analyses failed.
+                Details saved to execution_errors.json"
+
+--------------------------------------------------------------------------------
+BLOCK 6 — SAVE ALL OUTPUTS
+--------------------------------------------------------------------------------
+
+11. Save raw_results      → output/raw_results.json
+12. IF len(execution_errors) > 0:
+        Save execution_errors → output/execution_errors.json
+
+--------------------------------------------------------------------------------
+BLOCK 7 — OUTPUT & HANDOFF
+--------------------------------------------------------------------------------
+
+13. RETURN:
+        raw_results      → passed to Step 8 (Insight Synthesis)
+        context_document → passed to Step 8
+
+================================================================================
+OUTPUT
+================================================================================
+
+raw_results (list of dicts) — each containing:
+    analysis_id, analysis_name, analysis_type,
+    method_used, columns_used, result_value,
+    result_type, plain_english, confidence (empty — filled in Step 8),
+    agent_id, status
+
+Saved to : output/raw_results.json
+           output/execution_errors.json  (if any failures)
+Passed to: Step 8 — Insight Synthesis
+
+================================================================================
+EDGE CASES HANDLED
+================================================================================
+
+  Situation                                How It's Handled
+  ──────────────────────────────────────   ──────────────────────────────────
+  Column in analysis not in df_clean       Logged as FAILED, skipped
+  Sample too small for Shapiro-Wilk        Minimum 3 rows enforced
+  Pearson used on non-normal data          Normality pre-checked,
+                                           auto-switched to Spearman
+  Chi-square sparse contingency table      Expected frequency checked —
+                                           warning logged if < 5
+  Trend analysis with no datetime col      Logged as FAILED with reason
+  Segmentation on high-cardinality col     Top 20 segments — rest ignored
+  Financial cols not found                 Logged as FAILED, skipped
+  Agent interpretation API fails           plain_english set to
+                                           "Interpretation unavailable"
+  result_value too large for JSON          Truncated to 20 items max
+                                           per anomaly index list
+  sklearn not installed                    Flagged at startup — analyses
+                                           requiring it are skipped
+
+================================================================================
+END OF STEP 7 ALGORITHM
+================================================================================

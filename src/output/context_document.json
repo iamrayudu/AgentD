@@ -1,0 +1,111 @@
+{
+  "source_info": {
+    "file_name": "test_data_table_raw_sample.xlsx",
+    "total_rows": 27830,
+    "total_columns": 18
+  },
+  "domain_summary": {
+    "domain": "Educational Testing & Assessment (GED/High School Equivalency)",
+    "company_type": "Educational testing organization or state education department managing GED examinations",
+    "dataset_description": "This dataset contains GED (General Educational Development) exam results and test center information spanning 2014-2022. Each row represents an individual exam attempt for specific subjects, tracking candidate performance, completion status, and testing location details across multiple test centers primarily in correctional facilities and adult education centers."
+  },
+  "qa_pairs": [
+    {
+      "question": "What is the specific business objective for analyzing this GED exam data - are you trying to improve pass rates, optimize test center operations, evaluate the effectiveness of GED Ready practice tests, or assess outcomes for incarcerated populations?",
+      "answer": "Business Objective: Securing strategic investment by demonstrating a data-driven path to market leadership in the GED preparation space."
+    },
+    {
+      "question": "The FIRST_COMPLETE, FIRST_PASSED, MAKE_COMPLETE, and MAKE_PASSED columns have 59.5% null values - does this indicate incomplete exams, data collection gaps, or a specific subset of exam types that don't track these metrics?",
+      "answer": "We are leveraging proprietary student performance data to identify high-growth opportunities, optimize learning outcomes, and scale operational capacity. The core narrative: we are not just an education provider - we are a data-informed engine for student success. By analyzing historical exam data, we have identified specific intervention points that measurably increase pass rates. We are seeking investment to capitalize on these insights through personalized learning automation and expansion into high-demand regions, delivering proven ROI through scalable student outcomes."
+    },
+    {
+      "question": "What defines a \"passing\" SCORE in your GED scoring system (given the 0-520 range with mean of 140.58), and are there different passing thresholds for different EXAM_SUBJECT areas?",
+      "answer": "remove all the null values, dont account these null values. the passing threshold is same for all exmas and the passing limit is 140."
+    },
+    {
+      "question": "The \"*UP and OP Delivery ONLY - A-BE*\" center in Minnesota accounts for the majority of records - is this a legitimate mega-facility, a data aggregation artifact, or a coding issue that needs to be addressed before analysis?",
+      "answer": "we dont know"
+    },
+    {
+      "question": "Should our analysis focus on specific populations (incarcerated individuals in DOC facilities vs. general adult education students) or testing modalities (OnVue vs. in-person), and are there particular T_STATE regions or time periods within 2014-2022 that are higher priority?",
+      "answer": "no"
+    }
+  ],
+  "extracted_context": {
+    "business_objective": "Securing strategic investment by demonstrating a data-driven path to market leadership in the GED preparation space",
+    "key_columns": [
+      "FIRST_COMPLETE",
+      "FIRST_PASSED",
+      "MAKE_COMPLETE",
+      "MAKE_PASSED",
+      "SCORE",
+      "EXAM_SUBJECT",
+      "T_STATE"
+    ],
+    "known_issues": [
+      "59.5% null values in completion and passing columns",
+      "Majority of records from single Minnesota center",
+      "Unknown data quality issues with center coding"
+    ],
+    "analysis_scope": "Historical exam data from 2014-2022 across all regions and populations",
+    "domain_tags": [
+      "GED",
+      "education",
+      "exam",
+      "student performance",
+      "adult education",
+      "test preparation",
+      "pass rates"
+    ]
+  },
+  "column_reference": {
+    "CANDIDATE_ID": "Unique identifier for each GED test taker",
+    "EXAM_SUBJECT": "Specific GED subject area being tested (Math, Science, Social Studies, Reasoning, Civics)",
+    "ON_VUE": "Binary flag indicating if exam was taken via OnVue online proctoring platform",
+    "GED_READY": "Binary flag indicating if candidate used GED Ready practice test",
+    "LANGUAGE_CODE": "Test language (ENU for English, ESP for Spanish)",
+    "RESULT_ID": "Unique identifier for each specific exam attempt/result",
+    "EXAM_START": "Date and time when the exam session began",
+    "SCORE": "Numerical test score achieved by the candidate",
+    "FIRST_COMPLETE": "Binary flag indicating if candidate completed the exam on their first attempt",
+    "FIRST_PASSED": "Binary flag indicating if candidate passed the exam on their first attempt",
+    "MAKE_COMPLETE": "Binary flag for makeup exam completion status",
+    "MAKE_PASSED": "Binary flag for makeup exam pass status",
+    "TEST_CENTER_ID": "Unique identifier for the testing facility",
+    "T_NAME": "Full name of the testing center or facility",
+    "T_STATE": "US state where the test center is located",
+    "T_ADDRESS": "Street address of the testing center",
+    "T_CITY": "City where the test center is located",
+    "T_POSTAL_CODE": "ZIP code of the testing center (incorrectly parsed as datetime)"
+  },
+  "quality_flags": {
+    "columns_with_nulls": [
+      "EXAM_SUBJECT",
+      "RESULT_ID",
+      "EXAM_START",
+      "SCORE",
+      "FIRST_COMPLETE",
+      "FIRST_PASSED",
+      "MAKE_COMPLETE",
+      "MAKE_PASSED",
+      "TEST_CENTER_ID",
+      "T_NAME",
+      "T_STATE",
+      "T_ADDRESS",
+      "T_CITY",
+      "T_POSTAL_CODE"
+    ],
+    "columns_over_30pct_null": [
+      "FIRST_COMPLETE",
+      "FIRST_PASSED",
+      "MAKE_COMPLETE",
+      "MAKE_PASSED"
+    ],
+    "possible_duplicate_rows": 5,
+    "columns_all_unique": [],
+    "columns_single_value": [],
+    "mixed_type_suspicions": [
+      "LANGUAGE_CODE"
+    ]
+  }
+}

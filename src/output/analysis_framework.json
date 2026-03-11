@@ -1,0 +1,117 @@
+{
+  "generated_at": "2026-03-10T21:24:50.652999",
+  "rounds_taken": 3,
+  "consensus": "forced",
+  "total_analyses": 7,
+  "analyses": [
+    {
+      "analysis_name": "Missing Data Pattern Analysis",
+      "analysis_type": "hypothesis_test",
+      "columns_involved": [
+        "FIRST_PASSED",
+        "FIRST_COMPLETE",
+        "SCORE",
+        "EXAM_SUBJECT"
+      ],
+      "method": "Little's MCAR test on completion/passing variables, followed by logistic regression predicting missingness pattern to determine if missing data is random",
+      "hypothesis": "H0: Data is missing completely at random vs H1: Missingness depends on observed variables",
+      "expected_insight": "Validate whether complete-case analyses introduce selection bias before conducting other statistical tests",
+      "assigned_agent": "stats_phd",
+      "priority": "CRITICAL",
+      "agent_id": "stats_phd",
+      "analysis_id": 1
+    },
+    {
+      "analysis_name": "GED Ready Effectiveness Analysis",
+      "analysis_type": "hypothesis_test",
+      "columns_involved": [
+        "GED_READY",
+        "SCORE",
+        "EXAM_SUBJECT"
+      ],
+      "method": "Stratified Welch's t-tests comparing mean scores between GED Ready users vs non-users within each subject, with Bonferroni correction for multiple comparisons",
+      "hypothesis": "H0: No difference in mean scores between GED Ready users and non-users within each subject vs H1: GED Ready users have significantly higher mean scores",
+      "expected_insight": "Quantify preparation tool effectiveness to demonstrate ROI for enhanced practice platform investment",
+      "assigned_agent": "stats_phd",
+      "priority": "CRITICAL",
+      "agent_id": "stats_phd",
+      "analysis_id": 2
+    },
+    {
+      "analysis_name": "Subject Difficulty Ranking Analysis",
+      "analysis_type": "hypothesis_test",
+      "columns_involved": [
+        "EXAM_SUBJECT",
+        "SCORE"
+      ],
+      "method": "One-way ANOVA comparing mean scores across subjects, followed by Tukey's HSD post-hoc test to identify significant pairwise differences",
+      "hypothesis": "H0: Mean scores are equal across all GED subjects vs H1: At least one subject has significantly different mean score",
+      "expected_insight": "Identify highest-impact subjects for targeted content development and resource allocation",
+      "assigned_agent": "stats_phd",
+      "priority": "CRITICAL",
+      "agent_id": "stats_phd",
+      "analysis_id": 3
+    },
+    {
+      "analysis_name": "Temporal Pass Rate Trend Analysis",
+      "analysis_type": "hypothesis_test",
+      "columns_involved": [
+        "EXAM_START",
+        "SCORE"
+      ],
+      "method": "Linear regression of monthly pass rates (SCORE >= 140) over time 2014-2022 with robust standard errors, controlling for seasonal effects",
+      "hypothesis": "H0: No temporal trend in pass rates vs H1: Significant positive trend indicating program improvement",
+      "expected_insight": "Quantify systematic improvement trajectory to demonstrate proven ROI potential for investors",
+      "assigned_agent": "stats_phd",
+      "priority": "CRITICAL",
+      "agent_id": "stats_phd",
+      "analysis_id": 4
+    },
+    {
+      "analysis_name": "Digital vs Traditional Testing Performance",
+      "analysis_type": "hypothesis_test",
+      "columns_involved": [
+        "ON_VUE",
+        "SCORE",
+        "EXAM_SUBJECT"
+      ],
+      "method": "Two one-sided tests (TOST) for equivalence of OnVue vs traditional testing within \u00b15 point equivalence margins, stratified by subject",
+      "hypothesis": "H0: OnVue and traditional testing are not equivalent vs H1: Testing modalities are statistically equivalent within practical margins",
+      "expected_insight": "Statistical proof of testing modality equivalence to support scalable digital delivery strategy",
+      "assigned_agent": "stats_phd",
+      "priority": "HIGH",
+      "agent_id": "stats_phd",
+      "analysis_id": 5
+    },
+    {
+      "analysis_name": "Regional Market Opportunity Analysis",
+      "analysis_type": "hypothesis_test",
+      "columns_involved": [
+        "T_STATE",
+        "SCORE"
+      ],
+      "method": "Kruskal-Wallis test followed by Dunn's post-hoc test with FDR correction, excluding Minnesota outlier, minimum 50 observations per state",
+      "hypothesis": "H0: Score distributions are identical across states vs H1: At least one state has significantly different score distribution",
+      "expected_insight": "Identify statistically significant regional performance differences for targeted market expansion",
+      "assigned_agent": "stats_phd",
+      "priority": "HIGH",
+      "agent_id": "stats_phd",
+      "analysis_id": 6
+    },
+    {
+      "analysis_name": "Language Performance Disparity Analysis",
+      "analysis_type": "hypothesis_test",
+      "columns_involved": [
+        "LANGUAGE_CODE",
+        "SCORE"
+      ],
+      "method": "Welch's t-test comparing English (ENU) vs Spanish (ESP) test performance, accounting for unequal sample sizes and variances",
+      "hypothesis": "H0: No difference in mean scores between English and Spanish test takers vs H1: Significant performance difference exists",
+      "expected_insight": "Quantify language-based performance gaps to justify bilingual support program investment",
+      "assigned_agent": "stats_phd",
+      "priority": "HIGH",
+      "agent_id": "stats_phd",
+      "analysis_id": 7
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+[
+  {
+    "action_id": 1,
+    "column": "T_POSTAL_CODE",
+    "action_type": "fix_dtype",
+    "status": "FAILED",
+    "error": "data type 'convert_from_datetime_to_string_with_validation_checking_for_5_digit_patterns' not understood"
+  }
+]

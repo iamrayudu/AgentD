@@ -1,0 +1,22 @@
+[
+  {
+    "analysis_id": 1,
+    "analysis_name": "Missing Data Pattern Analysis",
+    "error": "Unknown hypothesis test method: little's mcar test on completion/passing variables, followed by logistic regression predicting missingness pattern to determine if missing data is random"
+  },
+  {
+    "analysis_id": 4,
+    "analysis_name": "Temporal Pass Rate Trend Analysis",
+    "error": "Unknown hypothesis test method: linear regression of monthly pass rates (score >= 140) over time 2014-2022 with robust standard errors, controlling for seasonal effects"
+  },
+  {
+    "analysis_id": 5,
+    "analysis_name": "Digital vs Traditional Testing Performance",
+    "error": "Unknown hypothesis test method: two one-sided tests (tost) for equivalence of onvue vs traditional testing within \u00b15 point equivalence margins, stratified by subject"
+  },
+  {
+    "analysis_id": 6,
+    "analysis_name": "Regional Market Opportunity Analysis",
+    "error": "Unknown hypothesis test method: kruskal-wallis test followed by dunn's post-hoc test with fdr correction, excluding minnesota outlier, minimum 50 observations per state"
+  }
+]

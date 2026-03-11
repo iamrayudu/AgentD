@@ -1,0 +1,234 @@
+================================================================================
+STEP 1 — FILE INGESTION & VALIDATION GATE
+AI-Powered Business Data Analysis System
+================================================================================
+
+PURPOSE
+-------
+The single job of this step is: receive a file, validate it completely, profile
+it exhaustively, and return a clean structured object that every downstream agent
+can rely on without question.
+
+If anything is wrong with the file — this step catches it.
+Nothing broken ever reaches an agent.
+
+================================================================================
+INPUTS
+================================================================================
+
+CLI argument OR interactive prompt:
+  - file_path (string) → path to .csv or .xlsx file
+
+================================================================================
+ALGORITHM
+================================================================================
+
+--------------------------------------------------------------------------------
+BLOCK 1 — ACCEPT FILE PATH
+--------------------------------------------------------------------------------
+
+1. Check if file_path was passed as CLI argument (sys.argv)
+      IF yes → use it
+      IF no  → prompt user: "Please enter the path to your data file: "
+               capture input → file_path
+
+2. Strip any surrounding quotes or whitespace from file_path
+
+3. Check if file exists at file_path
+      IF not found → print: "ERROR: File not found at [file_path].
+                             Please check the path."
+                    EXIT program
+
+--------------------------------------------------------------------------------
+BLOCK 2 — DETECT FILE TYPE & LOAD
+--------------------------------------------------------------------------------
+
+4. Extract file extension from file_path → file_ext (lowercase)
+
+5. IF file_ext == ".csv":
+         attempt → df = pandas.read_csv(file_path)
+   ELIF file_ext in [".xlsx", ".xls"]:
+         attempt → df = pandas.read_excel(file_path)
+   ELSE:
+         print: "ERROR: Unsupported file type [file_ext].
+                 Only .csv and .xlsx are accepted."
+         EXIT program
+
+6. IF loading raises ANY exception:
+         print: "ERROR: Could not read file.
+                 It may be corrupted or improperly formatted."
+         print the actual exception message for debugging
+         EXIT program
+
+--------------------------------------------------------------------------------
+BLOCK 3 — BASIC STRUCTURAL VALIDATION
+--------------------------------------------------------------------------------
+
+7. IF df is empty (0 rows):
+         print: "ERROR: File loaded but contains no data rows."
+         EXIT program
+
+8. IF df has fewer than 2 columns:
+         print: "WARNING: File has only 1 column.
+                 This may not be analyzable data."
+         ask user: "Do you want to continue anyway? (yes/no)"
+         IF no  → EXIT
+         IF yes → continue
+
+9. IF df has more than 0 but fewer than 10 rows:
+         print: "WARNING: File has only [n] rows.
+                 Statistical analysis may not be reliable."
+         ask user: "Do you want to continue anyway? (yes/no)"
+         IF no  → EXIT
+         IF yes → continue
+
+--------------------------------------------------------------------------------
+BLOCK 4 — BUILD THE RAW PROFILE OBJECT
+--------------------------------------------------------------------------------
+
+10. Initialize raw_profile = {}  (empty dict)
+
+11. SECTION: file_meta
+    raw_profile["file_meta"] = {
+        "file_name"        : basename of file_path,
+        "file_path"        : file_path,
+        "file_type"        : file_ext,
+        "total_rows"       : number of rows in df,
+        "total_columns"    : number of columns in df,
+        "file_size_kb"     : file size in kilobytes
+    }
+
+12. SECTION: sample_rows
+    raw_profile["sample_rows"] = first 5 rows of df → converted to list of dicts
+
+13. SECTION: column_profiles → loop over every column in df:
+
+    FOR each column_name in df.columns:
+
+        col_data = df[column_name]
+
+        inferred_type = detect type:
+            IF col_data can be parsed as datetime          → "datetime"
+            ELIF col_data.dtype is numeric                 → "numeric"
+            ELIF col_data.nunique() / len(df) < 0.05      → "categorical"
+            ELSE                                           → "text"
+
+        profile = {
+            "column_name"       : column_name,
+            "inferred_type"     : inferred_type,
+            "dtype_raw"         : str(col_data.dtype),
+            "null_count"        : number of nulls,
+            "null_percentage"   : (null_count / total_rows) * 100  → round 2 decimal,
+            "unique_count"      : col_data.nunique(),
+            "unique_percentage" : (unique_count / total_rows) * 100 → round 2 decimal
+        }
+
+        IF inferred_type == "numeric":
+            add to profile:
+                "min"     : col_data.min(),
+                "max"     : col_data.max(),
+                "mean"    : col_data.mean()   → round 2,
+                "median"  : col_data.median() → round 2,
+                "std_dev" : col_data.std()    → round 2
+
+        IF inferred_type == "categorical":
+            add to profile:
+                "top_5_values" : col_data.value_counts().head(5) → dict
+
+        IF inferred_type == "datetime":
+            add to profile:
+                "earliest_date"    : col_data.min(),
+                "latest_date"      : col_data.max(),
+                "date_range_days"  : (max - min).days
+
+        append profile → raw_profile["column_profiles"]
+
+14. SECTION: data_quality_flags → scan for known issues:
+
+    raw_profile["data_quality_flags"] = {
+
+        "columns_with_nulls"       : list of column names where null_percentage > 0,
+
+        "columns_over_30pct_null"  : list of column names where null_percentage > 30,
+
+        "possible_duplicate_rows"  : df.duplicated().sum(),
+
+        "columns_all_unique"       : list of columns where unique_percentage == 100,
+
+        "columns_single_value"     : list of columns where unique_count == 1,
+
+        "mixed_type_suspicions"    : list of columns where dtype is object BUT
+                                     column name contains keywords:
+                                     ('id', 'amount', 'price', 'qty', 'count',
+                                      'total', 'revenue', 'cost', 'age', 'year')
+    }
+
+--------------------------------------------------------------------------------
+BLOCK 5 — PRINT SUMMARY TO TERMINAL
+--------------------------------------------------------------------------------
+
+15. Print a clean, readable summary to terminal:
+
+    ─────────────────────────────────────────────────────
+    FILE LOADED SUCCESSFULLY
+    ─────────────────────────────────────────────────────
+    File     : [file_name]
+    Rows     : [total_rows]
+    Columns  : [total_columns]
+    Size     : [file_size_kb] KB
+    ─────────────────────────────────────────────────────
+    COLUMNS DETECTED:
+      • [column_name]  ([inferred_type])  —  [null_percentage]% nulls
+      • [column_name]  ([inferred_type])  —  [null_percentage]% nulls
+      ... (one line per column)
+    ─────────────────────────────────────────────────────
+    DATA QUALITY FLAGS:
+      [For each flag that is non-zero / non-empty → print it]
+      e.g. "⚠ 3 columns have more than 30% missing values"
+      e.g. "⚠ 142 possible duplicate rows detected"
+      e.g. "⚠ Column 'revenue' stored as text — may need type fix"
+    ─────────────────────────────────────────────────────
+
+16. Print: "Passing data profile to Domain Inference Agent..."
+
+--------------------------------------------------------------------------------
+BLOCK 6 — OUTPUT & HANDOFF
+--------------------------------------------------------------------------------
+
+17. Save raw_profile as raw_profile.json → output folder
+
+18. RETURN raw_profile → passed directly to Step 2 (Domain Inference Agent)
+
+================================================================================
+OUTPUT
+================================================================================
+
+raw_profile (dict / JSON) containing:
+    - file_meta           → file identity and size info
+    - sample_rows         → first 5 rows as list of dicts
+    - column_profiles     → one full profile entry per column
+    - data_quality_flags  → known issues flagged for agents
+
+Saved to : output/raw_profile.json
+Passed to: Step 2 — Domain Inference Agent
+
+================================================================================
+EDGE CASES HANDLED
+================================================================================
+
+  Situation                        How It's Handled
+  ─────────────────────────────    ────────────────────────────────────────────
+  File not found                   Hard EXIT with clear error message
+  Unsupported file type            Hard EXIT with clear error message
+  File is corrupt / unreadable     Hard EXIT + prints actual exception
+  File has 0 rows                  Hard EXIT with clear error message
+  File has only 1 column           Warning printed + user chooses to continue
+  File has fewer than 10 rows      Warning printed + user chooses to continue
+  Mixed type columns               Flagged in data_quality_flags
+  Column is entirely null          Captured via null_percentage = 100
+  Duplicate rows present           Counted and flagged in data_quality_flags
+  Numeric column stored as text    Detected via keyword match + flagged
+
+================================================================================
+END OF STEP 1 ALGORITHM
+================================================================================
